@@ -613,6 +613,13 @@ class TimersEngine:
             )
             self._ring_tasks[ring_id] = task
 
+    def _is_notify_entity_target(self, service_name: str) -> bool:
+        """Return True when target is a notify.* entity without a matching notify.<srv> service."""
+        return (
+            not self.hass.services.has_service("notify", service_name)
+            and self.hass.states.get(f"notify.{service_name}") is not None
+        )
+
     async def _async_ring_loop(
         self,
         ringing: RingingAlarm,
@@ -647,7 +654,11 @@ class TimersEngine:
                     service_name = _normalize_mobile_service(
                         str(live_ch.config.get("service", ""))
                     )
-                    if service_name and service_name not in ringing.notified_mobile_services:
+                    if (
+                        service_name
+                        and not self._is_notify_entity_target(service_name)
+                        and service_name not in ringing.notified_mobile_services
+                    ):
                         ringing.notified_mobile_services.append(service_name)
                     await self._async_send_single_channel(
                         live_ch,
@@ -747,6 +758,30 @@ class TimersEngine:
                     return
                 title_tpl = str(cfg.get("title_template", "⏰ {section} Alarm"))
                 msg_tpl = str(cfg.get("message_template", "{message}"))
+
+                # Modern HA notify.* entity (e.g. notify.galaxy_watch_ultra_98aj)
+                if self._is_notify_entity_target(service):
+                    entity_id = f"notify.{service}"
+                    st = self.hass.states.get(entity_id)
+                    if st is not None and st.state == "unavailable":
+                        _LOGGER.warning(
+                            "Skipping offline notify entity %s for channel '%s'",
+                            entity_id,
+                            channel.name,
+                        )
+                        return
+                    await self.hass.services.async_call(
+                        "notify",
+                        "send_message",
+                        {
+                            "title": render_message_template(title_tpl, context),
+                            "message": render_message_template(msg_tpl, context),
+                        },
+                        target={"entity_id": entity_id},
+                        blocking=False,
+                    )
+                    return
+
                 android_alarm = bool(cfg.get("android_alarm_stream", True))
                 ios_critical = bool(cfg.get("ios_critical", False))
                 include_snooze = bool(cfg.get("include_snooze", True))

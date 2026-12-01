@@ -203,6 +203,47 @@ async def test_alexa_announce_offline_and_error_isolation(fake_hass) -> None:
     await engine.async_stop()
 
 
+async def test_mobile_channel_targeting_notify_entity(fake_hass) -> None:
+    """Mobile alarm channel targeting a modern notify.* entity uses notify.send_message cleanly."""
+    fake_hass.states.async_set("notify.smart_watch", "unknown", {"friendly_name": "Smart Watch"})
+
+    engine = await _make_engine(fake_hass)
+    ch = await engine.storage.async_create_channel(
+        name="Smart Watch",
+        channel_type=CHANNEL_TYPE_MOBILE_APP,
+        enabled=True,
+        is_default=True,
+        config={
+            "service": "notify.smart_watch",
+            "title_template": "⏰ {section}",
+            "message_template": "{name}",
+            "repeating": True,
+            "repeat_count": 3,
+            "repeat_interval": 2,
+        },
+    )
+
+    await engine.async_test_channel(ch.id)
+    await asyncio.sleep(0.05)
+
+    send_calls = [
+        c
+        for c in fake_hass.services.calls
+        if c["domain"] == "notify" and c["service"] == "send_message"
+    ]
+    assert len(send_calls) >= 1
+    assert send_calls[0]["target"] == {"entity_id": "notify.smart_watch"}
+    assert send_calls[0]["data"]["message"] == "Test Alert (Smart Watch)"
+
+    # Stopping must NOT send literal 'clear_notification' to a notify.* entity
+    await engine.async_stop_ringing()
+    assert not any(
+        c["data"].get("message") == "clear_notification"
+        for c in fake_hass.services.calls
+    )
+    await engine.async_stop()
+
+
 async def test_alarm_trigger_repeating_mobile_stop_and_snooze(fake_hass) -> None:
     dt_util._now_override = datetime(2026, 12, 6, 11, 30, 0, tzinfo=LONDON)  # Sunday
     engine = await _make_engine(fake_hass)

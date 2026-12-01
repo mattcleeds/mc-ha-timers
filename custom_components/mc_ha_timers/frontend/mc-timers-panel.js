@@ -1962,7 +1962,8 @@ class MCTimersPanel extends HTMLElement {
                     const rep = ch.config?.repeating !== false
                       ? ` · Repeats ${ch.config?.repeat_count || 20}x every ${ch.config?.repeat_interval || 5}s`
                       : " · Single alert";
-                    targetDesc = `notify.${ch.config?.service || ""}${rep}`;
+                    const srv = String(ch.config?.service || "").replace(/^notify\./, "");
+                    targetDesc = `notify.${srv}${rep}`;
                   } else if (ch.type === "tts") {
                     targetDesc = `${ch.config?.tts_entity_id || ""} → ${ch.config?.media_player_entity_id || ""}`;
                   } else if (ch.type === "custom_action") {
@@ -2745,26 +2746,59 @@ visibility:
     const targets = this._targets || {};
 
     if (chType === "mobile_app") {
-      const mobileServices = targets.mobile_services || [];
-      const currentSrv = (cfg.service || "").replace(/^notify\./, "");
-      const hasOption = mobileServices.includes(currentSrv);
+      const notifyEntities = (targets.notify_entities || []).filter(
+        (e) => e.entity_id !== "notify.everywhere_announce"
+      );
+      const notifyServices = targets.all_notify_services || targets.mobile_services || [];
+      const currentRaw = String(cfg.service || "").trim();
+      const currentSlug = currentRaw.replace(/^notify\./, "");
+      const currentEntityId = currentSlug ? `notify.${currentSlug}` : "";
+
+      const entitySlugs = new Set(notifyEntities.map((e) => e.entity_id.replace(/^notify\./, "")));
+      const serviceSlugs = new Set(notifyServices);
+      const hasOption = Boolean(
+        currentSlug && (entitySlugs.has(currentSlug) || serviceSlugs.has(currentSlug))
+      );
+
       container.innerHTML = `
         <div class="field">
-          <label>Mobile Device Service</label>
+          <label>Notify Target (Entity or Mobile Service)</label>
           ${
-            mobileServices.length > 0
+            notifyEntities.length > 0 || notifyServices.length > 0
               ? `<select id="ch-cfg-service">
-                   ${mobileServices
-                     .map(
-                       (s) => `
-                     <option value="${escapeHtml(s)}" ${s === currentSrv ? "selected" : ""}>notify.${escapeHtml(s)}</option>
-                   `
-                     )
-                     .join("")}
-                   ${currentSrv && !hasOption ? `<option value="${escapeHtml(currentSrv)}" selected>notify.${escapeHtml(currentSrv)}</option>` : ""}
+                   ${
+                     notifyEntities.length > 0
+                       ? `<optgroup label="Notify Entities (notify.*)">
+                            ${notifyEntities
+                              .map((e) => {
+                                const slug = e.entity_id.replace(/^notify\./, "");
+                                return `<option value="${escapeHtml(e.entity_id)}" ${slug === currentSlug ? "selected" : ""}>${escapeHtml(e.name)} (${escapeHtml(e.entity_id)})</option>`;
+                              })
+                              .join("")}
+                          </optgroup>`
+                       : ""
+                   }
+                   ${
+                     notifyServices.length > 0
+                       ? `<optgroup label="Mobile App / Notify Services (Alarm Stream + Stop/Snooze)">
+                            ${notifyServices
+                              .map(
+                                (s) =>
+                                  `<option value="${escapeHtml(s)}" ${s === currentSlug && !entitySlugs.has(s) ? "selected" : ""}>notify.${escapeHtml(s)}</option>`
+                              )
+                              .join("")}
+                          </optgroup>`
+                       : ""
+                   }
+                   ${
+                     currentSlug && !hasOption
+                       ? `<option value="${escapeHtml(currentEntityId)}" selected>${escapeHtml(currentEntityId)}</option>`
+                       : ""
+                   }
                  </select>`
-              : `<input type="text" id="ch-cfg-service" value="${escapeHtml(currentSrv)}" placeholder="mobile_app_my_phone">`
+              : `<input type="text" id="ch-cfg-service" value="${escapeHtml(currentEntityId)}" placeholder="notify.my_phone">`
           }
+          <span class="help-text">Choose any <code>notify.*</code> entity or <code>notify.mobile_app_*</code> service. Mobile app services also support Android Alarm Stream, Stop/Snooze buttons, and auto-clear.</span>
         </div>
         <div class="field-row">
           <div class="field">
