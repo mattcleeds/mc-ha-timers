@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MC Timers &amp; Alarms — Local GUI Preview</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+  <style>
+    :root {
+      --primary-background-color: #111111;
+      --secondary-background-color: #1c1c1c;
+      --card-background-color: #1c1c1c;
+      --primary-text-color: #e1e1e1;
+      --secondary-text-color: #9b9b9b;
+      --primary-color: #03a9f4;
+      --accent-color: #ff9800;
+      --warning-color: #ffa600;
+      --error-color: #db4437;
+      --disabled-color: #555555;
+      --divider-color: rgba(225, 225, 225, 0.12);
+      --app-header-background-color: #101e24;
+      --app-header-text-color: #e1e1e1;
+      --ha-card-border-radius: 12px;
+      --ha-card-box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    }
+    html.light {
+      --primary-background-color: #fafafa;
+      --secondary-background-color: #f1f5f9;
+      --card-background-color: #ffffff;
+      --primary-text-color: #212121;
+      --secondary-text-color: #727272;
+      --primary-color: #03a9f4;
+      --disabled-color: #bdbdbd;
+      --divider-color: rgba(0, 0, 0, 0.12);
+      --app-header-background-color: #03a9f4;
+      --app-header-text-color: #ffffff;
+      --ha-card-box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+    }
+    body {
+      margin: 0;
+      background: var(--primary-background-color);
+      color: var(--primary-text-color);
+      font-family: Roboto, system-ui, -apple-system, sans-serif;
+    }
+    .dev-bar {
+      position: fixed;
+      bottom: 12px;
+      right: 12px;
+      z-index: 9999;
+      background: rgba(17, 24, 39, 0.94);
+      color: #f9fafb;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 12px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(8px);
+    }
+    .dev-bar button {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .dev-bar button:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+    .dev-bar button.accent {
+      background: #dc2626;
+      border-color: transparent;
+    }
+    #frame {
+      margin: 0 auto;
+      transition: max-width 0.2s;
+      min-height: 100vh;
+    }
+    #frame.mobile {
+      max-width: 412px;
+      box-shadow: 0 0 0 1px var(--divider-color), 0 12px 40px rgba(0, 0, 0, 0.45);
+    }
+  </style>
+</head>
+<body>
+  <div id="frame">
+    <mc-timers-panel id="panel"></mc-timers-panel>
+  </div>
+
+  <div class="dev-bar">
+    <strong>Preview Controls:</strong>
+    <button id="btn-theme">Light / Dark</button>
+    <button id="btn-viewport">Mobile / Desktop</button>
+    <button id="btn-ring" class="accent">Simulate Ringing</button>
+    <button id="btn-empty">Reset Empty (Test Importer)</button>
+    <button id="btn-seed">Load Sunday Lunch Sample</button>
+  </div>
+
+  <script type="module">
+    // 1. Minimal <ha-icon> and <ha-menu-button> shims for standalone preview
+    const MDI_CSS_URL = "https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css";
+    if (!customElements.get("ha-icon")) {
+      class HaIcon extends HTMLElement {
+        static get observedAttributes() { return ["icon"]; }
+        constructor() {
+          super();
+          this.attachShadow({ mode: "open" });
+        }
+        connectedCallback() { this._render(); }
+        attributeChangedCallback() { this._render(); }
+        _render() {
+          const raw = this.getAttribute("icon") || "mdi:alarm";
+          const cls = raw.startsWith("mdi:") ? `mdi mdi-${raw.slice(4)}` : "mdi mdi-alarm";
+          this.shadowRoot.innerHTML = `
+            <link rel="stylesheet" href="${MDI_CSS_URL}">
+            <style>
+              :host { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+              i { font-size: var(--mdc-icon-size, 24px); line-height: 1; display: inline-flex; }
+            </style>
+            <i class="${cls}"></i>
+          `;
+        }
+      }
+      customElements.define("ha-icon", HaIcon);
+    }
+
+    if (!customElements.get("ha-menu-button")) {
+      class HaMenuButton extends HTMLElement {
+        set hass(_) {}
+        set narrow(v) {
+          this.style.display = v ? "inline-flex" : "none";
+        }
+        connectedCallback() {
+          this.style.display = "none";
+          this.innerHTML = `<button style="background:none;border:none;color:inherit;cursor:pointer;padding:6px;display:inline-flex" title="Sidebar Menu (Preview)"><ha-icon icon="mdi:menu"></ha-icon></button>`;
+        }
+      }
+      customElements.define("ha-menu-button", HaMenuButton);
+    }
+
+    // 2. Full in-memory Mock Backend matching websocket_api.py
+    const DOMAIN = "mc_ha_timers";
+    let idSeq = 1;
+    const uid = (p) => `${p}_${idSeq++}`;
+
+    function timeToMins(t) {
+      const [h, m] = String(t || "00:00").split(":").map(Number);
+      return (h || 0) * 60 + (m || 0);
+    }
+    function toTitleCase(v) {
+      const cleaned = String(v || "").trim();
+      if (!cleaned) return "";
+      return cleaned.replace(/(\{[^}]+\})|([A-Za-z]+(?:['’][A-Za-z]+)*)/g, (m, ph, w) =>
+        ph ? ph : w[0].toUpperCase() + w.slice(1)
+      );
+    }
+    function minsToTime(total) {
+      const w = ((total % 1440) + 1440) % 1440;
+      return `${String(Math.floor(w / 60)).padStart(2, "0")}:${String(w % 60).padStart(2, "0")}`;
+    }
+    function fmtTime(hhmm, fmt) {
+      const [h, m] = hhmm.split(":").map(Number);
+      if (fmt === "24h") return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+      const suf = h < 12 ? "AM" : "PM";
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return `${h12}:${String(m).padStart(2, "0")} ${suf}`;
+    }
+
+    const store = {
+      sections: [],
+      alarms: [],
+      channels: [],
+      quick_timers: [],
+      snoozed_alarms: [],
+      ringing_alarms: [],
+      quick_timer_presets: [60, 180, 300, 600, 900, 1200, 1800, 2700, 3600],
+      settings: {
+        time_format: "12h",
+        default_snooze_minutes: 5,
+        include_quick_timers_in_next_alarm: true,
+      },
+    };
+
+    const subscribers = new Set();
+    const timerHandles = new Map();
+
+    function computeNextAlarm() {
+      const fmt = store.settings.time_format;
+      const now = new Date();
+      const nowMins = now.getHours() * 60 + now.getMinutes();
+      const candidates = [];
+
+      for (const a of store.alarms) {
+        if (!a.enabled) continue;
+        const am = timeToMins(a.time);
+        const offsetMins = am > nowMins ? am - nowMins : 1440 - nowMins + am;
+        candidates.push({
+          sortMs: now.getTime() + offsetMins * 60000,
+          id: a.id,
+          name: a.name,
+          formatted_state: `${a.name} (${fmtTime(a.time, fmt)})`,
+        });
+      }
+      if (store.settings.include_quick_timers_in_next_alarm) {
+        for (const qt of store.quick_timers) {
+          if (qt.paused || !qt.finishes_at) continue;
+          const d = new Date(qt.finishes_at);
+          const hhmm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+          candidates.push({
+            sortMs: d.getTime(),
+            id: qt.id,
+            name: qt.label,
+            formatted_state: `${qt.label} (${fmtTime(hhmm, fmt)})`,
+          });
+        }
+      }
+      for (const sn of store.snoozed_alarms) {
+        const d = new Date(sn.fires_at);
+        const hhmm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+        candidates.push({
+          sortMs: d.getTime(),
+          id: sn.id,
+          name: sn.name,
+          formatted_state: `${sn.name} (${fmtTime(hhmm, fmt)})`,
+        });
+      }
+      candidates.sort((a, b) => a.sortMs - b.sortMs);
+      return candidates[0] || null;
+    }
+
+    function snapshot() {
+      return JSON.parse(JSON.stringify({
+        ...store,
+        next_alarm: computeNextAlarm(),
+        next_quick_timer: null,
+      }));
+    }
+
+    function broadcast() {
+      const snap = snapshot();
+      subscribers.forEach((cb) => cb(snap));
+    }
+
+    function triggerRinging(name, sectionName, snoozeMins) {
+      const rid = uid("ring");
+      store.ringing_alarms.push({
+        ring_id: rid,
+        source_kind: "alarm",
+        source_id: rid,
+        name,
+        section_name: sectionName,
+        started_at: new Date().toISOString(),
+        snooze_minutes: snoozeMins || store.settings.default_snooze_minutes,
+      });
+      broadcast();
+    }
+
+    function scheduleQuickTimer(qt) {
+      if (timerHandles.has(qt.id)) clearTimeout(timerHandles.get(qt.id));
+      const ms = Math.max(500, new Date(qt.finishes_at).getTime() - Date.now());
+      const handle = setTimeout(() => {
+        timerHandles.delete(qt.id);
+        const idx = store.quick_timers.findIndex((q) => q.id === qt.id);
+        if (idx >= 0) {
+          const [done] = store.quick_timers.splice(idx, 1);
+          triggerRinging(done.label, "Quick Timer", store.settings.default_snooze_minutes);
+        }
+      }, ms);
+      timerHandles.set(qt.id, handle);
+    }
+
+    function seedSundayLunch() {
+      store.sections = [];
+      store.alarms = [];
+      store.channels = [
+        {
+          id: uid("ch"),
+          name: "Alexa Announce",
+          type: "notify_entity",
+          enabled: true,
+          is_default: true,
+          show_quick_toggle: true,
+          icon: "mdi:bullhorn",
+          config: {
+            entity_ids: [
+              "notify.kitchen_echo_announce",
+              "notify.living_room_echo_announce",
+              "notify.office_echo_announce",
+            ],
+            message_template: "Alert: {name}",
+          },
+        },
+        {
+          id: uid("ch"),
+          name: "Phone 1",
+          type: "mobile_app",
+          enabled: true,
+          is_default: true,
+          show_quick_toggle: true,
+          icon: "mdi:cellphone-sound",
+          config: { service: "mobile_app_phone_1", title_template: "🍳 {section}", message_template: "{name}", repeating: true, repeat_count: 20, repeat_interval: 5, android_alarm_stream: true, include_snooze: true },
+        },
+        {
+          id: uid("ch"),
+          name: "Phone 2",
+          type: "mobile_app",
+          enabled: false,
+          is_default: true,
+          show_quick_toggle: true,
+          icon: "mdi:cellphone-sound",
+          config: { service: "mobile_app_phone_2", title_template: "🍳 {section}", message_template: "{name}", repeating: true, repeat_count: 20, repeat_interval: 5, android_alarm_stream: true, include_snooze: true },
+        },
+      ];
+
+      const secMain = { id: uid("sec"), name: "Sunday Lunch", icon: "mdi:silverware-fork-knife", color: "#f59e0b", sort_order: 0, channel_ids: [], anchor_alarm_id: null, notes: "Main roast schedule" };
+      const secExtra = { id: uid("sec"), name: "Extra Sunday Lunch", icon: "mdi:pot-steam", color: "#ef4444", sort_order: 1, channel_ids: [], anchor_alarm_id: null, notes: "Air fryer chicken & stuffing" };
+      const secWeek = { id: uid("sec"), name: "Weekday Routines", icon: "mdi:weather-sunset-up", color: "#3b82f6", sort_order: 2, channel_ids: [], anchor_alarm_id: null, notes: "Example non-cooking section" };
+      store.sections.push(secMain, secExtra, secWeek);
+
+      const mainAlarms = [
+        ["11:00", "Switch Oven On and Prepare Meat", true],
+        ["11:20", "Meat In", true],
+        ["12:00", "Prep Veg & Potatoes", true],
+        ["12:25", "Top Oven Full + Tray In", true],
+        ["12:35", "Roast Potatoes In", true],
+        ["12:55", "Meat Out / Veg On / Oven 200 / Yorks Out", true],
+        ["13:05", "Yorks In / Turn Roasts / Stuffing", true],
+        ["13:20", "Bread Sauce / Kettle / Carve", true],
+        ["13:30", "Gravy and Serve", true],
+      ];
+      for (const [t, name, enabled] of mainAlarms) {
+        const a = { id: uid("alm"), section_id: secMain.id, name, time: t, enabled, days: [], channel_ids: null, custom_message: "", snooze_minutes: null, expose_entity: name === "Gravy and Serve", notes: "" };
+        store.alarms.push(a);
+        if (name === "Gravy and Serve") secMain.anchor_alarm_id = a.id;
+      }
+
+      const extraAlarms = [
+        ["12:05", "Air Fryer On at 180", false],
+        ["12:10", "Chicken In Air Fryer", false],
+        ["12:15", "Kettle On (Potatoes)", false],
+        ["12:20", "Start Cooking Potatoes", false],
+        ["12:40", "Air Fryer Turn Chicken", false],
+        ["13:00", "Other Yorks In", false],
+        ["13:10", "Air Fryer Chicken Out", false],
+        ["12:30", "Kettle On For Stuffing", false],
+        ["12:35", "Prepare Stuffing", false],
+        ["13:05", "Separate Stuffing In", false],
+      ];
+      for (const [t, name, enabled] of extraAlarms) {
+        store.alarms.push({ id: uid("alm"), section_id: secExtra.id, name, time: t, enabled, days: [], channel_ids: null, custom_message: "", snooze_minutes: null, expose_entity: false, notes: "" });
+      }
+
+      store.alarms.push(
+        { id: uid("alm"), section_id: secWeek.id, name: "Put Bins Out", time: "20:00", enabled: true, days: [2], channel_ids: null, custom_message: "", snooze_minutes: null, expose_entity: false, notes: "Wednesday evening" },
+        { id: uid("alm"), section_id: secWeek.id, name: "School Run", time: "08:15", enabled: true, days: [0, 1, 2, 3, 4], channel_ids: null, custom_message: "", snooze_minutes: null, expose_entity: false, notes: "" }
+      );
+      broadcast();
+    }
+
+    const mockHass = {
+      user: { name: "Admin" },
+      connection: {
+        async subscribeMessage(cb, msg) {
+          if (msg.type === `${DOMAIN}/subscribe`) {
+            subscribers.add(cb);
+            return () => subscribers.delete(cb);
+          }
+          return () => {};
+        },
+        async sendMessagePromise(msg) {
+          const t = msg.type.replace(`${DOMAIN}/`, "");
+          switch (t) {
+            case "get_state":
+              return snapshot();
+            case "discover_targets":
+              return {
+                notify_entities: [
+                  { entity_id: "notify.kitchen_echo_announce", name: "Kitchen Echo Announce", state: "unknown", is_announce: true },
+                  { entity_id: "notify.living_room_echo_announce", name: "Living Room Echo Announce", state: "unknown", is_announce: true },
+                  { entity_id: "notify.office_echo_announce", name: "Office Echo Announce", state: "unknown", is_announce: true },
+                  { entity_id: "notify.study_echo_announce", name: "Study Echo Announce", state: "unknown", is_announce: true },
+                  { entity_id: "notify.master_bedroom_echo_announce", name: "Master Bedroom Echo Announce", state: "unavailable", is_announce: true },
+                ],
+                mobile_services: ["mobile_app_phone_1", "mobile_app_phone_2"],
+                all_notify_services: ["mobile_app_phone_1", "mobile_app_phone_2"],
+                tts_entities: [{ entity_id: "tts.google_en_com", name: "Google Translate TTS" }],
+                media_players: [
+                  { entity_id: "media_player.kitchen", name: "Kitchen Echo" },
+                  { entity_id: "media_player.living_room", name: "Living Room Speaker" },
+                ],
+                input_datetimes: [
+                  { entity_id: "input_datetime.switch_oven_on", name: "Switch Oven On", state: "11:00:00", has_matching_boolean: true },
+                  { entity_id: "input_datetime.meat_in", name: "Meat In", state: "11:20:00", has_matching_boolean: true },
+                  { entity_id: "input_datetime.gravy_and_serve", name: "Gravy and Serve", state: "13:30:00", has_matching_boolean: true },
+                ],
+                has_legacy_sunday_lunch: true,
+              };
+            case "section/create": {
+              const sec = { id: uid("sec"), name: toTitleCase(msg.name), icon: msg.icon || "mdi:alarm", color: msg.color || "", sort_order: store.sections.length, channel_ids: msg.channel_ids || [], anchor_alarm_id: null, notes: msg.notes || "" };
+              store.sections.push(sec);
+              broadcast();
+              return sec;
+            }
+            case "section/update": {
+              const sec = store.sections.find((s) => s.id === msg.section_id);
+              const updates = Object.fromEntries(Object.entries(msg).filter(([k]) => !["type", "section_id"].includes(k)));
+              if (updates.name !== undefined) updates.name = toTitleCase(updates.name);
+              Object.assign(sec, updates);
+              broadcast();
+              return sec;
+            }
+            case "section/delete": {
+              store.sections = store.sections.filter((s) => s.id !== msg.section_id);
+              store.alarms = store.alarms.filter((a) => a.section_id !== msg.section_id);
+              broadcast();
+              return { ok: true };
+            }
+            case "section/arm_all":
+            case "section/disarm_all": {
+              const en = t === "section/arm_all";
+              let count = 0;
+              store.alarms.forEach((a) => { if (a.section_id === msg.section_id) { a.enabled = en; count++; } });
+              broadcast();
+              return { count };
+            }
+            case "section/shift": {
+              let count = 0;
+              store.alarms.forEach((a) => {
+                if (a.section_id === msg.section_id) {
+                  a.time = minsToTime(timeToMins(a.time) + Number(msg.delta_minutes));
+                  count++;
+                }
+              });
+              broadcast();
+              return { shifted_count: count };
+            }
+            case "section/set_target_time": {
+              const sec = store.sections.find((s) => s.id === msg.section_id);
+              const list = store.alarms.filter((a) => a.section_id === msg.section_id).sort((a, b) => timeToMins(a.time) - timeToMins(b.time));
+              const anchor = list.find((a) => a.id === (msg.anchor_alarm_id || sec.anchor_alarm_id)) || list[list.length - 1];
+              let delta = timeToMins(msg.target_time) - timeToMins(anchor.time);
+              if (delta > 720) delta -= 1440;
+              if (delta < -720) delta += 1440;
+              list.forEach((a) => { a.time = minsToTime(timeToMins(a.time) + delta); });
+              if (msg.anchor_alarm_id) sec.anchor_alarm_id = anchor.id;
+              broadcast();
+              return { delta_minutes: delta, shifted_count: list.length };
+            }
+            case "alarm/create": {
+              const alm = {
+                id: uid("alm"),
+                section_id: msg.section_id,
+                name: toTitleCase(msg.name),
+                time: msg.time,
+                enabled: Boolean(msg.enabled),
+                days: msg.days || [],
+                channel_ids: msg.channel_ids ?? null,
+                custom_message: toTitleCase(msg.custom_message || ""),
+                snooze_minutes: msg.snooze_minutes ?? null,
+                expose_entity: Boolean(msg.expose_entity),
+                notes: msg.notes || "",
+              };
+              store.alarms.push(alm);
+              broadcast();
+              return alm;
+            }
+            case "alarm/update": {
+              const alm = store.alarms.find((a) => a.id === msg.alarm_id);
+              const updates = Object.fromEntries(Object.entries(msg).filter(([k]) => !["type", "alarm_id"].includes(k)));
+              if (updates.name !== undefined) updates.name = toTitleCase(updates.name);
+              if (updates.custom_message !== undefined) updates.custom_message = toTitleCase(updates.custom_message);
+              Object.assign(alm, updates);
+              broadcast();
+              return alm;
+            }
+            case "alarm/delete": {
+              store.alarms = store.alarms.filter((a) => a.id !== msg.alarm_id);
+              broadcast();
+              return { ok: true };
+            }
+            case "alarm/toggle": {
+              const alm = store.alarms.find((a) => a.id === msg.alarm_id);
+              alm.enabled = Boolean(msg.enabled);
+              broadcast();
+              return alm;
+            }
+            case "alarm/test": {
+              const alm = store.alarms.find((a) => a.id === msg.alarm_id);
+              const sec = store.sections.find((s) => s.id === alm.section_id);
+              triggerRinging(alm.name, sec?.name || "Alarm", alm.snooze_minutes);
+              return { ok: true };
+            }
+            case "channel/create": {
+              const ch = { id: uid("ch"), name: msg.name, type: msg.channel_type, config: msg.config || {}, enabled: msg.enabled !== false, is_default: msg.is_default !== false, show_quick_toggle: Boolean(msg.show_quick_toggle), icon: msg.icon || "mdi:bell-ring" };
+              store.channels.push(ch);
+              broadcast();
+              return ch;
+            }
+            case "channel/update": {
+              const ch = store.channels.find((c) => c.id === msg.channel_id);
+              Object.assign(ch, { name: msg.name, type: msg.channel_type || ch.type, config: msg.config || ch.config, enabled: msg.enabled, is_default: msg.is_default, show_quick_toggle: msg.show_quick_toggle, icon: msg.icon });
+              broadcast();
+              return ch;
+            }
+            case "channel/delete": {
+              store.channels = store.channels.filter((c) => c.id !== msg.channel_id);
+              broadcast();
+              return { ok: true };
+            }
+            case "channel/toggle": {
+              const ch = store.channels.find((c) => c.id === msg.channel_id);
+              ch.enabled = Boolean(msg.enabled);
+              broadcast();
+              return ch;
+            }
+            case "channel/test": {
+              const ch = store.channels.find((c) => c.id === msg.channel_id);
+              if (ch?.type === "mobile_app" && ch.config?.repeating !== false) {
+                triggerRinging(`Test Alert (${ch.name})`, "Test", store.settings.default_snooze_minutes);
+              }
+              return { ok: true };
+            }
+            case "timer/start": {
+              const secs = Math.max(1, Number(msg.duration_seconds));
+              const finishes = new Date(Date.now() + secs * 1000).toISOString();
+              const qt = { id: uid("qt"), label: msg.label || `${Math.round(secs / 60) || secs + "s"} Timer`, duration_seconds: secs, remaining_seconds: secs, finishes_at: finishes, paused: false, channel_ids: [] };
+              store.quick_timers.push(qt);
+              scheduleQuickTimer(qt);
+              broadcast();
+              return qt;
+            }
+            case "timer/pause": {
+              const qt = store.quick_timers.find((q) => q.id === msg.timer_id);
+              if (timerHandles.has(qt.id)) clearTimeout(timerHandles.get(qt.id));
+              qt.remaining_seconds = Math.max(1, Math.round((new Date(qt.finishes_at).getTime() - Date.now()) / 1000));
+              qt.finishes_at = null;
+              qt.paused = true;
+              broadcast();
+              return qt;
+            }
+            case "timer/resume": {
+              const qt = store.quick_timers.find((q) => q.id === msg.timer_id);
+              qt.finishes_at = new Date(Date.now() + qt.remaining_seconds * 1000).toISOString();
+              qt.paused = false;
+              scheduleQuickTimer(qt);
+              broadcast();
+              return qt;
+            }
+            case "timer/adjust": {
+              const qt = store.quick_timers.find((q) => q.id === msg.timer_id);
+              const d = Number(msg.delta_seconds);
+              if (qt.paused) {
+                qt.remaining_seconds = Math.max(5, qt.remaining_seconds + d);
+                qt.duration_seconds = Math.max(qt.duration_seconds, qt.remaining_seconds);
+              } else {
+                const newEnd = Math.max(Date.now() + 2000, new Date(qt.finishes_at).getTime() + d * 1000);
+                qt.finishes_at = new Date(newEnd).toISOString();
+                qt.remaining_seconds = Math.round((newEnd - Date.now()) / 1000);
+                qt.duration_seconds = Math.max(qt.duration_seconds, qt.remaining_seconds);
+                scheduleQuickTimer(qt);
+              }
+              broadcast();
+              return qt;
+            }
+            case "timer/cancel": {
+              if (timerHandles.has(msg.timer_id)) clearTimeout(timerHandles.get(msg.timer_id));
+              store.quick_timers = store.quick_timers.filter((q) => q.id !== msg.timer_id);
+              broadcast();
+              return { ok: true };
+            }
+            case "ringing/stop": {
+              if (msg.ring_id) {
+                store.ringing_alarms = store.ringing_alarms.filter((r) => r.ring_id !== msg.ring_id);
+              } else {
+                store.ringing_alarms = [];
+              }
+              broadcast();
+              return { stopped: 1 };
+            }
+            case "ringing/snooze": {
+              const targets = msg.ring_id
+                ? store.ringing_alarms.filter((r) => r.ring_id === msg.ring_id)
+                : [...store.ringing_alarms];
+              const ids = new Set(targets.map((r) => r.ring_id));
+              store.ringing_alarms = store.ringing_alarms.filter((r) => !ids.has(r.ring_id));
+              for (const r of targets) {
+                const mins = msg.minutes || r.snooze_minutes || store.settings.default_snooze_minutes;
+                const sn = { id: uid("snz"), name: r.name, section_name: r.section_name, fires_at: new Date(Date.now() + mins * 60000).toISOString() };
+                store.snoozed_alarms.push(sn);
+              }
+              broadcast();
+              return { snoozed: targets };
+            }
+            case "snooze/cancel": {
+              store.snoozed_alarms = store.snoozed_alarms.filter((s) => s.id !== msg.snooze_id);
+              broadcast();
+              return { ok: true };
+            }
+            case "settings/update": {
+              if (msg.time_format) store.settings.time_format = msg.time_format;
+              if (msg.default_snooze_minutes) store.settings.default_snooze_minutes = msg.default_snooze_minutes;
+              if (msg.include_quick_timers_in_next_alarm !== undefined) store.settings.include_quick_timers_in_next_alarm = msg.include_quick_timers_in_next_alarm;
+              if (msg.quick_timer_presets) store.quick_timer_presets = msg.quick_timer_presets;
+              broadcast();
+              return store.settings;
+            }
+            case "import/legacy_sunday_lunch": {
+              seedSundayLunch();
+              return { imported_alarms: 19, imported_sections: ["Sunday Lunch", "Extra Sunday Lunch"], imported_channels: ["Alexa Announce", "Phone 1", "Phone 2"] };
+            }
+            case "import/input_datetimes": {
+              for (const eid of msg.entity_ids || []) {
+                store.alarms.push({ id: uid("alm"), section_id: msg.section_id, name: eid.replace("input_datetime.", "").replace(/_/g, " "), time: "12:00", enabled: true, days: [], channel_ids: null, custom_message: "", snooze_minutes: null, expose_entity: false, notes: "" });
+              }
+              broadcast();
+              return { imported_count: (msg.entity_ids || []).length };
+            }
+            default:
+              throw new Error(`Unhandled mock command: ${msg.type}`);
+          }
+        },
+      },
+    };
+
+    // Seed initial sample data and mount the real panel component
+    seedSundayLunch();
+    await import("../custom_components/mc_ha_timers/frontend/mc-timers-panel.js");
+    const panel = document.getElementById("panel");
+    panel.panel = { config: { domain: DOMAIN, version: "preview" } };
+    panel.narrow = false;
+    panel.hass = mockHass;
+
+    // Preview toolbar hooks
+    document.getElementById("btn-theme").addEventListener("click", () => {
+      document.documentElement.classList.toggle("light");
+    });
+    document.getElementById("btn-viewport").addEventListener("click", () => {
+      const frame = document.getElementById("frame");
+      const isMobile = frame.classList.toggle("mobile");
+      panel.narrow = isMobile;
+    });
+    document.getElementById("btn-ring").addEventListener("click", () => {
+      triggerRinging("Meat Out / Veg On / Oven 200 / Yorks Out", "Sunday Lunch", store.settings.default_snooze_minutes);
+    });
+    document.getElementById("btn-empty").addEventListener("click", () => {
+      store.sections = [];
+      store.alarms = [];
+      store.channels = [];
+      store.quick_timers = [];
+      store.snoozed_alarms = [];
+      store.ringing_alarms = [];
+      broadcast();
+    });
+    document.getElementById("btn-seed").addEventListener("click", () => {
+      seedSundayLunch();
+    });
+  </script>
+</body>
+</html>

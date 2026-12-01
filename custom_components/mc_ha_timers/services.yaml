@@ -1,0 +1,155 @@
+arm_section:
+  name: Arm all alarms in section
+  description: Enable every alarm belonging to a section (by section name or ID).
+  fields:
+    section:
+      name: Section
+      description: Section name (e.g. "Sunday Lunch") or section ID.
+      required: true
+      example: Sunday Lunch
+      selector:
+        text:
+
+disarm_section:
+  name: Disarm all alarms in section
+  description: Disable every alarm belonging to a section (by section name or ID).
+  fields:
+    section:
+      name: Section
+      description: Section name (e.g. "Sunday Lunch") or section ID.
+      required: true
+      example: Sunday Lunch
+      selector:
+        text:
+
+shift_section:
+  name: Shift section times
+  description: Shift every alarm in a section earlier or later by a number of minutes.
+  fields:
+    section:
+      name: Section
+      description: Section name or ID.
+      required: true
+      example: Sunday Lunch
+      selector:
+        text:
+    minutes:
+      name: Minutes
+      description: Positive to push later, negative to move earlier.
+      required: true
+      example: 30
+      selector:
+        number:
+          min: -720
+          max: 720
+          unit_of_measurement: min
+
+set_section_target_time:
+  name: Set section target time
+  description: >-
+    Shift all alarms in a section together so the anchor alarm (e.g. "Gravy and Serve")
+    lands on the desired target time.
+  fields:
+    section:
+      name: Section
+      description: Section name or ID.
+      required: true
+      example: Sunday Lunch
+      selector:
+        text:
+    target_time:
+      name: Target time
+      description: Desired clock time in HH:MM (24-hour format).
+      required: true
+      example: "13:30"
+      selector:
+        time:
+    anchor_alarm:
+      name: Anchor alarm
+      description: Optional alarm name or ID to anchor on. Defaults to the section's anchor or latest alarm.
+      required: false
+      example: Gravy and Serve
+      selector:
+        text:
+
+set_alarm_state:
+  name: Arm or disarm an alarm
+  description: Enable or disable a single alarm by name or ID.
+  fields:
+    alarm:
+      name: Alarm
+      description: Alarm name or ID.
+      required: true
+      example: Meat In
+      selector:
+        text:
+    enabled:
+      name: Enabled
+      description: True to arm, false to disarm.
+      required: true
+      selector:
+        boolean:
+
+start_quick_timer:
+  name: Start quick timer
+  description: Start a countdown quick timer that triggers your configured notification channels when done.
+  fields:
+    duration_seconds:
+      name: Duration (seconds)
+      description: Countdown duration in seconds.
+      required: true
+      example: 900
+      selector:
+        number:
+          min: 1
+          max: 86400
+          unit_of_measurement: s
+    label:
+      name: Label
+      description: Optional label for the timer (e.g. "Rest chicken").
+      required: false
+      example: Rest chicken
+      selector:
+        text:
+
+cancel_quick_timer:
+  name: Cancel quick timer
+  description: Cancel a running or paused quick timer by ID.
+  fields:
+    timer_id:
+      name: Timer ID
+      required: true
+      selector:
+        text:
+
+stop_ringing:
+  name: Stop ringing alarm
+  description: Stop a specific ringing alarm (or all ringing alarms if ring_id is omitted) and clear mobile notifications.
+  fields:
+    ring_id:
+      name: Ring ID
+      description: Optional specific ring_id. Leave empty to stop all ringing alarms.
+      required: false
+      selector:
+        text:
+
+snooze_ringing:
+  name: Snooze ringing alarm
+  description: Stop a ringing alarm, clear mobile notifications, and reschedule it after the snooze duration.
+  fields:
+    ring_id:
+      name: Ring ID
+      description: Optional specific ring_id. Leave empty to snooze all ringing alarms.
+      required: false
+      selector:
+        text:
+    minutes:
+      name: Snooze minutes
+      description: Optional override for snooze duration in minutes.
+      required: false
+      example: 5
+      selector:
+        number:
+          min: 1
+          max: 120
+          unit_of_measurement: min

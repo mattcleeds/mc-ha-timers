@@ -1,0 +1,13 @@
+{
+  "domain": "mc_ha_timers",
+  "name": "MC Timers & Alarms",
+  "codeowners": ["@mattcleeds"],
+  "config_flow": true,
+  "dependencies": ["http", "frontend", "panel_custom"],
+  "documentation": "https://github.com/mattcleeds/mc-ha-timers",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/mattcleeds/mc-ha-timers/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "1.0.0"
+}
