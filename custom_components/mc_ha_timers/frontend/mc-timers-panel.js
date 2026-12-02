@@ -1717,9 +1717,21 @@ class MCTimersPanel extends HTMLElement {
 
     html += `<div class="sections-grid">`;
     for (const sec of sections) {
+      const sortBy = sec.sort_by || "time_asc";
       const secAlarms = alarms
         .filter((a) => a.section_id === sec.id)
-        .sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time) || a.name.localeCompare(b.name));
+        .sort((a, b) => {
+          if (sortBy === "time_desc") {
+            return timeToMinutes(b.time) - timeToMinutes(a.time) || a.name.localeCompare(b.name);
+          }
+          if (sortBy === "name_asc") {
+            return a.name.localeCompare(b.name) || timeToMinutes(a.time) - timeToMinutes(b.time);
+          }
+          if (sortBy === "name_desc") {
+            return b.name.localeCompare(a.name) || timeToMinutes(a.time) - timeToMinutes(b.time);
+          }
+          return timeToMinutes(a.time) - timeToMinutes(b.time) || a.name.localeCompare(b.name);
+        });
       const armed = secAlarms.filter((a) => a.enabled).length;
       const accent = sec.color || "var(--primary-color, #03a9f4)";
 
@@ -2208,6 +2220,7 @@ visibility:
     const channels = this._state?.channels || [];
     const selectedIcon = section?.icon || "mdi:silverware-fork-knife";
     const selectedColor = section?.color || "#f59e0b";
+    const selectedSortBy = section?.sort_by || "time_asc";
     const selectedChannels = new Set(section?.channel_ids || []);
 
     const root = this.shadowRoot.getElementById("modal-root");
@@ -2251,6 +2264,15 @@ visibility:
                 `
                 ).join("")}
               </div>
+            </div>
+            <div class="field">
+              <label>Sort Alarms By</label>
+              <select id="sec-sort-by">
+                <option value="time_asc" ${selectedSortBy === "time_asc" ? "selected" : ""}>Time — Ascending (Earliest → Latest)</option>
+                <option value="time_desc" ${selectedSortBy === "time_desc" ? "selected" : ""}>Time — Descending (Latest → Earliest)</option>
+                <option value="name_asc" ${selectedSortBy === "name_asc" ? "selected" : ""}>Name — Ascending (A → Z)</option>
+                <option value="name_desc" ${selectedSortBy === "name_desc" ? "selected" : ""}>Name — Descending (Z → A)</option>
+              </select>
             </div>
             <div class="field">
               <label>Notes (optional)</label>
@@ -2302,6 +2324,7 @@ visibility:
     }
     const icon = this.shadowRoot.getElementById("modal-icon-input")?.value.trim() || "mdi:alarm";
     const color = this.shadowRoot.getElementById("modal-color-input")?.value.trim() || "";
+    const sort_by = this.shadowRoot.getElementById("sec-sort-by")?.value || "time_asc";
     const notes = this.shadowRoot.getElementById("sec-notes")?.value.trim() || "";
     const channel_ids = Array.from(
       this.shadowRoot.querySelectorAll(".sec-channel-cb:checked")
@@ -2313,6 +2336,7 @@ visibility:
         name,
         icon,
         color,
+        sort_by,
         notes,
         channel_ids,
       });
@@ -2322,6 +2346,7 @@ visibility:
         name,
         icon,
         color,
+        sort_by,
         notes,
         channel_ids,
       });

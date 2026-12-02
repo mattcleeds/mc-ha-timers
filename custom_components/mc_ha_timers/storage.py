@@ -13,11 +13,16 @@ from .const import (
     CHANNEL_TYPE_MOBILE_APP,
     CHANNEL_TYPE_NOTIFY_ENTITY,
     DEFAULT_QUICK_TIMER_PRESETS,
+    DEFAULT_SECTION_SORT,
     DEFAULT_SNOOZE_MINUTES,
     DEFAULT_TIME_FORMAT,
     EXCLUDED_NOTIFY_ENTITIES,
     LEGACY_EXTRA_SUNDAY_LUNCH_IDS,
     LEGACY_SUNDAY_LUNCH_IDS,
+    SECTION_SORT_NAME_ASC,
+    SECTION_SORT_NAME_DESC,
+    SECTION_SORT_OPTIONS,
+    SECTION_SORT_TIME_DESC,
     STORAGE_KEY,
     STORAGE_VERSION,
 )
@@ -142,9 +147,29 @@ class TimersStorage:
         )
 
     def get_section_alarms(self, section_id: str) -> list[Alarm]:
-        """Return alarms in a section sorted chronologically by time then name."""
+        """Return alarms in a section sorted according to the section's sort_by setting."""
+        sec = self.sections.get(section_id)
+        sort_by = sec.sort_by if sec else DEFAULT_SECTION_SORT
+        sec_alarms = [a for a in self.alarms.values() if a.section_id == section_id]
+
+        if sort_by == SECTION_SORT_TIME_DESC:
+            return sorted(
+                sec_alarms,
+                key=lambda a: (-time_to_minutes(a.time), a.name.lower()),
+            )
+        if sort_by == SECTION_SORT_NAME_ASC:
+            return sorted(
+                sec_alarms,
+                key=lambda a: (a.name.lower(), time_to_minutes(a.time)),
+            )
+        if sort_by == SECTION_SORT_NAME_DESC:
+            return sorted(
+                sec_alarms,
+                key=lambda a: a.name.lower(),
+                reverse=True,
+            )
         return sorted(
-            (a for a in self.alarms.values() if a.section_id == section_id),
+            sec_alarms,
             key=lambda a: (time_to_minutes(a.time), a.name.lower()),
         )
 
@@ -209,6 +234,7 @@ class TimersStorage:
         color: str = "",
         channel_ids: list[str] | None = None,
         notes: str = "",
+        sort_by: str = DEFAULT_SECTION_SORT,
         section_id: str | None = None,
     ) -> Section:
         """Create and persist a new section."""
@@ -223,6 +249,7 @@ class TimersStorage:
             icon=icon.strip() or "mdi:alarm",
             color=color.strip(),
             sort_order=sort_order,
+            sort_by=sort_by if sort_by in SECTION_SORT_OPTIONS else DEFAULT_SECTION_SORT,
             channel_ids=[c for c in (channel_ids or []) if c in self.channels],
             notes=notes.strip(),
         )
@@ -253,6 +280,11 @@ class TimersStorage:
             sec.notes = str(updates["notes"]).strip()
         if "sort_order" in updates:
             sec.sort_order = int(updates["sort_order"])
+        if "sort_by" in updates:
+            raw_sort = str(updates["sort_by"])
+            if raw_sort not in SECTION_SORT_OPTIONS:
+                raise ValueError(f"Invalid sort_by option: {raw_sort}")
+            sec.sort_by = raw_sort
         if "channel_ids" in updates:
             sec.channel_ids = [
                 str(c) for c in (updates["channel_ids"] or []) if str(c) in self.channels
@@ -331,7 +363,10 @@ class TimersStorage:
         if not sec:
             raise KeyError(f"Section not found: {section_id}")
 
-        section_alarms = self.get_section_alarms(section_id)
+        section_alarms = sorted(
+            (a for a in self.alarms.values() if a.section_id == section_id),
+            key=lambda a: (time_to_minutes(a.time), a.name.lower()),
+        )
         if not section_alarms:
             raise ValueError("Section has no alarms to shift")
 

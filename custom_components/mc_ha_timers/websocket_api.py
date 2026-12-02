@@ -8,7 +8,13 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
-from .const import CHANNEL_TYPES, DOMAIN, EXCLUDED_NOTIFY_ENTITIES
+from .const import (
+    CHANNEL_TYPES,
+    DEFAULT_SECTION_SORT,
+    DOMAIN,
+    EXCLUDED_NOTIFY_ENTITIES,
+    SECTION_SORT_OPTIONS,
+)
 from .engine import TimersEngine
 
 
@@ -207,6 +213,7 @@ def ws_discover_targets(
         vol.Optional("color", default=""): str,
         vol.Optional("channel_ids", default=[]): [str],
         vol.Optional("notes", default=""): str,
+        vol.Optional("sort_by", default=DEFAULT_SECTION_SORT): vol.In(SECTION_SORT_OPTIONS),
     }
 )
 @websocket_api.async_response
@@ -227,6 +234,7 @@ async def ws_section_create(
             color=msg["color"],
             channel_ids=msg["channel_ids"],
             notes=msg["notes"],
+            sort_by=msg["sort_by"],
         )
         engine.notify_update(sections_changed=True)
         connection.send_result(msg["id"], sec.to_dict())
@@ -244,6 +252,7 @@ async def ws_section_create(
         vol.Optional("channel_ids"): [str],
         vol.Optional("anchor_alarm_id"): vol.Any(str, None),
         vol.Optional("notes"): str,
+        vol.Optional("sort_by"): vol.In(SECTION_SORT_OPTIONS),
     }
 )
 @websocket_api.async_response
@@ -259,7 +268,7 @@ async def ws_section_update(
         return
     updates = {
         k: msg[k]
-        for k in ("name", "icon", "color", "channel_ids", "anchor_alarm_id", "notes")
+        for k in ("name", "icon", "color", "channel_ids", "anchor_alarm_id", "notes", "sort_by")
         if k in msg
     }
     try:

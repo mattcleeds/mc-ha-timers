@@ -12,8 +12,10 @@ from .const import (
     CHANNEL_TYPE_MOBILE_APP,
     CHANNEL_TYPE_NOTIFY_ENTITY,
     CHANNEL_TYPES,
+    DEFAULT_SECTION_SORT,
     DEFAULT_SNOOZE_MINUTES,
     DEFAULT_TIME_FORMAT,
+    SECTION_SORT_OPTIONS,
 )
 
 _TITLE_TOKEN_RE = re.compile(r"(\{[^}]+\})|([A-Za-z]+(?:['’][A-Za-z]+)*)")
@@ -195,9 +197,14 @@ class Section:
     icon: str = "mdi:alarm"
     color: str = ""
     sort_order: int = 0
+    sort_by: str = DEFAULT_SECTION_SORT
     channel_ids: list[str] = field(default_factory=list)
     anchor_alarm_id: str | None = None
     notes: str = ""
+
+    def __post_init__(self) -> None:
+        if self.sort_by not in SECTION_SORT_OPTIONS:
+            self.sort_by = DEFAULT_SECTION_SORT
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize to dict."""
@@ -206,12 +213,14 @@ class Section:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Section:
         """Deserialize from dict."""
+        raw_sort = str(data.get("sort_by", DEFAULT_SECTION_SORT))
         return cls(
             id=str(data["id"]),
             name=str(data["name"]),
             icon=str(data.get("icon", "mdi:alarm")),
             color=str(data.get("color", "")),
             sort_order=int(data.get("sort_order", 0)),
+            sort_by=raw_sort if raw_sort in SECTION_SORT_OPTIONS else DEFAULT_SECTION_SORT,
             channel_ids=[str(c) for c in data.get("channel_ids", [])],
             anchor_alarm_id=(
                 str(data["anchor_alarm_id"])

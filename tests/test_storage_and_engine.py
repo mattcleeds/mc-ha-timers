@@ -75,6 +75,49 @@ async def test_title_case_on_create_and_update(fake_hass) -> None:
     await engine.async_stop()
 
 
+async def test_section_sort_options(fake_hass) -> None:
+    engine = await _make_engine(fake_hass)
+    sec = await engine.storage.async_create_section("Kitchen")
+    assert sec.sort_by == "time_asc"
+
+    await engine.storage.async_create_alarm(sec.id, "Zebra", "11:00")
+    await engine.storage.async_create_alarm(sec.id, "Apple", "13:00")
+    await engine.storage.async_create_alarm(sec.id, "Mango", "12:00")
+
+    assert [a.name for a in engine.storage.get_section_alarms(sec.id)] == [
+        "Zebra",
+        "Mango",
+        "Apple",
+    ]
+
+    await engine.storage.async_update_section(sec.id, sort_by="time_desc")
+    assert [a.name for a in engine.storage.get_section_alarms(sec.id)] == [
+        "Apple",
+        "Mango",
+        "Zebra",
+    ]
+
+    await engine.storage.async_update_section(sec.id, sort_by="name_asc")
+    assert [a.name for a in engine.storage.get_section_alarms(sec.id)] == [
+        "Apple",
+        "Mango",
+        "Zebra",
+    ]
+
+    await engine.storage.async_update_section(sec.id, sort_by="name_desc")
+    assert [a.name for a in engine.storage.get_section_alarms(sec.id)] == [
+        "Zebra",
+        "Mango",
+        "Apple",
+    ]
+
+    # Persistence reload preserves sort_by
+    reloaded = TimersStorage(fake_hass)
+    await reloaded.async_load()
+    assert reloaded.sections[sec.id].sort_by == "name_desc"
+    await engine.async_stop()
+
+
 async def test_section_shift_and_target_time(fake_hass) -> None:
     engine = await _make_engine(fake_hass)
     sec = await engine.storage.async_create_section("Sunday Lunch", icon="mdi:silverware-fork-knife")

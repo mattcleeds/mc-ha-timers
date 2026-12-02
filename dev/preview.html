@@ -402,7 +402,7 @@
                 has_legacy_sunday_lunch: true,
               };
             case "section/create": {
-              const sec = { id: uid("sec"), name: toTitleCase(msg.name), icon: msg.icon || "mdi:alarm", color: msg.color || "", sort_order: store.sections.length, channel_ids: msg.channel_ids || [], anchor_alarm_id: null, notes: msg.notes || "" };
+              const sec = { id: uid("sec"), name: toTitleCase(msg.name), icon: msg.icon || "mdi:alarm", color: msg.color || "", sort_order: store.sections.length, sort_by: msg.sort_by || "time_asc", channel_ids: msg.channel_ids || [], anchor_alarm_id: null, notes: msg.notes || "" };
               store.sections.push(sec);
               broadcast();
               return sec;
