@@ -98,6 +98,7 @@ class TimersEngine:
 
         self._minute_unsub: CALLBACK_TYPE | None = None
         self._mobile_action_unsub: CALLBACK_TYPE | None = None
+        self._mobile_cleared_unsub: CALLBACK_TYPE | None = None
         self._timer_unsubs: dict[str, CALLBACK_TYPE] = {}
         self._snooze_unsubs: dict[str, CALLBACK_TYPE] = {}
         self._last_fired_minute: dict[str, str] = {}
@@ -118,6 +119,10 @@ class TimersEngine:
         self._mobile_action_unsub = self.hass.bus.async_listen(
             "mobile_app_notification_action",
             self._async_on_mobile_action,
+        )
+        self._mobile_cleared_unsub = self.hass.bus.async_listen(
+            "mobile_app_notification_cleared",
+            self._async_on_mobile_cleared,
         )
 
         # Restore persisted quick timers & snoozed alarms
@@ -164,6 +169,9 @@ class TimersEngine:
         if self._mobile_action_unsub:
             self._mobile_action_unsub()
             self._mobile_action_unsub = None
+        if self._mobile_cleared_unsub:
+            self._mobile_cleared_unsub()
+            self._mobile_cleared_unsub = None
 
         for unsub in self._timer_unsubs.values():
             unsub()
@@ -783,6 +791,7 @@ class TimersEngine:
                     return
 
                 android_alarm = bool(cfg.get("android_alarm_stream", True))
+                persistent = bool(cfg.get("persistent", False))
                 ios_critical = bool(cfg.get("ios_critical", False))
                 include_snooze = bool(cfg.get("include_snooze", True))
 
@@ -810,10 +819,11 @@ class TimersEngine:
                             "importance": "high",
                             "ttl": 0,
                             "priority": "high",
-                            "persistent": True,
                             "sticky": True,
                         }
                     )
+                if persistent:
+                    notif_data["persistent"] = True
                 if ios_critical:
                     notif_data["push"] = {
                         "sound": {
@@ -920,6 +930,24 @@ class TimersEngine:
             await self.async_snooze_ringing(ring_id)
         elif action == LEGACY_ACTION_STOP:
             await self.async_stop_ringing(None)
+
+    async def _async_on_mobile_cleared(self, event: Event) -> None:
+        """Stop a ringing alarm when its notification is swiped away / dismissed on Android or Wear OS."""
+        tag = str(event.data.get("tag", ""))
+        if not tag.startswith("mc_timer_"):
+            return
+        ring_id = tag[len("mc_timer_") :]
+        ringing = self.ringing_alarms.get(ring_id)
+        if not ringing:
+            return
+        allow_dismiss = any(
+            self.storage.channels[cid].config.get("stop_on_dismiss", True)
+            for cid in ringing.channel_ids
+            if cid in self.storage.channels
+            and self.storage.channels[cid].type == CHANNEL_TYPE_MOBILE_APP
+        )
+        if allow_dismiss:
+            await self.async_stop_ringing(ring_id)
 
     async def async_stop_ringing(self, ring_id: str | None = None) -> int:
         """Stop a specific ringing alarm, or all ringing alarms if ring_id is None."""

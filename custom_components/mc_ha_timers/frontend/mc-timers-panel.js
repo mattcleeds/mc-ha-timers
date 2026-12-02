@@ -1317,6 +1317,9 @@ class MCTimersPanel extends HTMLElement {
           });
           if (el.dataset.onChange === "shift-preview-update") {
             this._updateShiftPreview();
+          } else if (el.dataset.onChange === "alarm-time-edited") {
+            const enabledCb = this.shadowRoot.getElementById("alm-enabled");
+            if (enabledCb) enabledCb.checked = true;
           }
           break;
         }
@@ -1455,6 +1458,18 @@ class MCTimersPanel extends HTMLElement {
         case "shift-preview-update":
           this._updateShiftPreview();
           break;
+
+        case "alarm-time-edited": {
+          const enabledCb = this.shadowRoot.getElementById("alm-enabled");
+          if (enabledCb) enabledCb.checked = true;
+          break;
+        }
+
+        case "toggle-repeat-fields": {
+          const box = this.shadowRoot.getElementById("ch-repeat-options-box");
+          if (box) box.style.display = el.checked ? "flex" : "none";
+          break;
+        }
       }
     } catch (err) {
       this._showToast(err?.message || String(err), true);
@@ -1466,6 +1481,9 @@ class MCTimersPanel extends HTMLElement {
       this._quickTimerLabel = el.value;
     } else if (action === "shift-preview-update") {
       this._updateShiftPreview();
+    } else if (action === "alarm-time-edited") {
+      const enabledCb = this.shadowRoot.getElementById("alm-enabled");
+      if (enabledCb) enabledCb.checked = true;
     }
   }
 
@@ -2351,7 +2369,7 @@ visibility:
             <div class="field-row">
               <div class="field">
                 <label>Time</label>
-                ${this._renderTimePicker("alm-time", alarm?.time || "12:00")}
+                ${this._renderTimePicker("alm-time", alarm?.time || "12:00", "alarm-time-edited")}
               </div>
               <div class="field">
                 <label>Section</label>
@@ -2811,30 +2829,40 @@ visibility:
           </div>
         </div>
         <label class="checkbox-row">
-          <input type="checkbox" id="ch-cfg-repeating" ${cfg.repeating !== false ? "checked" : ""}>
-          <span>Repeat alarm notification until Stop or Snooze is tapped</span>
+          <input type="checkbox" id="ch-cfg-repeating" data-change="toggle-repeat-fields" ${cfg.repeating !== false ? "checked" : ""}>
+          <span>Repeat alarm notification until stopped (uncheck for a single non-repeating alert)</span>
         </label>
-        <div class="field-row">
-          <div class="field">
-            <label>Max Repeats</label>
-            <input type="number" id="ch-cfg-repeat-count" min="1" max="120" value="${Number(cfg.repeat_count || 20)}">
+        <div id="ch-repeat-options-box" style="display:${cfg.repeating !== false ? "flex" : "none"};flex-direction:column;gap:10px;padding-left:26px">
+          <div class="field-row">
+            <div class="field">
+              <label>Max Repeats</label>
+              <input type="number" id="ch-cfg-repeat-count" min="1" max="120" value="${Number(cfg.repeat_count || 20)}">
+            </div>
+            <div class="field">
+              <label>Repeat Interval (seconds)</label>
+              <input type="number" id="ch-cfg-repeat-interval" min="2" max="60" value="${Number(cfg.repeat_interval || 5)}">
+            </div>
           </div>
-          <div class="field">
-            <label>Repeat Interval (seconds)</label>
-            <input type="number" id="ch-cfg-repeat-interval" min="2" max="60" value="${Number(cfg.repeat_interval || 5)}">
-          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="ch-cfg-stop-on-dismiss" ${cfg.stop_on_dismiss !== false ? "checked" : ""}>
+            <span>Stop ringing when notification is swiped away / dismissed (Android &amp; Watch)</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="ch-cfg-snooze-btn" ${cfg.include_snooze !== false ? "checked" : ""}>
+            <span>Include Snooze button alongside Stop Alarm</span>
+          </label>
         </div>
         <label class="checkbox-row">
           <input type="checkbox" id="ch-cfg-android-stream" ${cfg.android_alarm_stream !== false ? "checked" : ""}>
-          <span>Android Alarm Stream (high priority, persistent, bypasses silent)</span>
+          <span>Android Alarm Stream (high priority, bypasses silent)</span>
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="ch-cfg-persistent" ${cfg.persistent ? "checked" : ""}>
+          <span>Persistent notification (cannot be swiped away; leave off for watch swipe-to-stop)</span>
         </label>
         <label class="checkbox-row">
           <input type="checkbox" id="ch-cfg-ios-critical" ${cfg.ios_critical ? "checked" : ""}>
           <span>iOS Critical Alert Sound</span>
-        </label>
-        <label class="checkbox-row">
-          <input type="checkbox" id="ch-cfg-snooze-btn" ${cfg.include_snooze !== false ? "checked" : ""}>
-          <span>Include Snooze button alongside Stop Alarm</span>
         </label>
       `;
     } else if (chType === "notify_entity") {
@@ -3000,7 +3028,9 @@ visibility:
         repeating: Boolean(this.shadowRoot.getElementById("ch-cfg-repeating")?.checked),
         repeat_count: Number(this.shadowRoot.getElementById("ch-cfg-repeat-count")?.value || 20),
         repeat_interval: Number(this.shadowRoot.getElementById("ch-cfg-repeat-interval")?.value || 5),
+        stop_on_dismiss: Boolean(this.shadowRoot.getElementById("ch-cfg-stop-on-dismiss")?.checked),
         android_alarm_stream: Boolean(this.shadowRoot.getElementById("ch-cfg-android-stream")?.checked),
+        persistent: Boolean(this.shadowRoot.getElementById("ch-cfg-persistent")?.checked),
         ios_critical: Boolean(this.shadowRoot.getElementById("ch-cfg-ios-critical")?.checked),
         include_snooze: Boolean(this.shadowRoot.getElementById("ch-cfg-snooze-btn")?.checked),
       };

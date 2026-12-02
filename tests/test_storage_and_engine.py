@@ -12,6 +12,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.util import dt as dt_util
 
 from custom_components.mc_ha_timers.binary_sensor import RingingBinarySensor
+from custom_components.mc_ha_timers.button import SnoozeAlarmButton, StopAlarmButton
 from custom_components.mc_ha_timers.const import (
     ACTION_PREFIX_SNOOZE,
     ACTION_PREFIX_STOP,
@@ -241,6 +242,75 @@ async def test_mobile_channel_targeting_notify_entity(fake_hass) -> None:
         c["data"].get("message") == "clear_notification"
         for c in fake_hass.services.calls
     )
+    await engine.async_stop()
+
+
+async def test_stop_on_dismiss_and_buttons_and_non_repeating_mobile(fake_hass) -> None:
+    """Swiping away notification stops alarm, Stop/Snooze buttons work, and single mobile alerts don't loop."""
+    fake_hass.services.async_register("notify", "mobile_app_phone_1", lambda c: None)
+    engine = await _make_engine(fake_hass)
+    entry = ConfigEntry(entry_id="btn_entry")
+    entry.runtime_data = engine
+
+    ch_rep = await engine.storage.async_create_channel(
+        name="Primary Phone",
+        channel_type=CHANNEL_TYPE_MOBILE_APP,
+        enabled=True,
+        config={
+            "service": "mobile_app_phone_1",
+            "repeating": True,
+            "repeat_count": 5,
+            "repeat_interval": 2,
+            "stop_on_dismiss": True,
+            "persistent": False,
+        },
+    )
+
+    # 1. Swipe-dismiss via mobile_app_notification_cleared stops ringing alarm
+    await engine.async_test_channel(ch_rep.id)
+    await asyncio.sleep(0.05)
+    assert len(engine.ringing_alarms) == 1
+    ring_id = next(iter(engine.ringing_alarms.keys()))
+
+    # Verify persistent was NOT set when persistent=False
+    first_mobile = next(c for c in fake_hass.services.calls if c["service"] == "mobile_app_phone_1")
+    assert "persistent" not in first_mobile["data"]["data"]
+
+    fake_hass.bus.async_fire(
+        "mobile_app_notification_cleared",
+        {"tag": f"mc_timer_{ring_id}"},
+    )
+    await asyncio.sleep(0.05)
+    assert len(engine.ringing_alarms) == 0
+
+    # 2. StopAlarmButton & SnoozeAlarmButton entities
+    stop_btn = StopAlarmButton(entry, engine)
+    snooze_btn = SnoozeAlarmButton(entry, engine)
+
+    await engine.async_test_channel(ch_rep.id)
+    await asyncio.sleep(0.05)
+    assert len(engine.ringing_alarms) == 1
+    await snooze_btn.async_press()
+    assert len(engine.ringing_alarms) == 0
+    assert len(engine.storage.snoozed_alarms) == 1
+
+    await engine.async_test_channel(ch_rep.id)
+    await asyncio.sleep(0.05)
+    assert len(engine.ringing_alarms) == 1
+    await stop_btn.async_press()
+    assert len(engine.ringing_alarms) == 0
+
+    # 3. Non-repeating mobile channel fires once without entering ringing_alarms
+    ch_once = await engine.storage.async_create_channel(
+        name="Single Push",
+        channel_type=CHANNEL_TYPE_MOBILE_APP,
+        enabled=True,
+        config={"service": "mobile_app_phone_1", "repeating": False},
+    )
+    before_calls = len(fake_hass.services.calls)
+    await engine.async_test_channel(ch_once.id)
+    assert len(engine.ringing_alarms) == 0
+    assert len(fake_hass.services.calls) == before_calls + 1
     await engine.async_stop()
 
 

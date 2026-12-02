@@ -57,6 +57,7 @@ def _install_homeassistant_stubs() -> None:
         "homeassistant.components.sensor",
         "homeassistant.components.binary_sensor",
         "homeassistant.components.switch",
+        "homeassistant.components.button",
         "homeassistant.components.websocket_api",
     ]:
         _make_module(mod_name)
@@ -66,6 +67,7 @@ def _install_homeassistant_stubs() -> None:
         SENSOR = "sensor"
         BINARY_SENSOR = "binary_sensor"
         SWITCH = "switch"
+        BUTTON = "button"
 
     sys.modules["homeassistant.const"].Platform = Platform
 
@@ -337,6 +339,9 @@ def _install_homeassistant_stubs() -> None:
     class SwitchEntity(BaseEntity):
         pass
 
+    class ButtonEntity(BaseEntity):
+        pass
+
     sys.modules["homeassistant.components.sensor"].SensorEntity = SensorEntity
     sys.modules["homeassistant.components.sensor"].SensorStateClass = SensorStateClass
     sys.modules["homeassistant.components.binary_sensor"].BinarySensorEntity = BinarySensorEntity
@@ -344,6 +349,7 @@ def _install_homeassistant_stubs() -> None:
         BinarySensorDeviceClass
     )
     sys.modules["homeassistant.components.switch"].SwitchEntity = SwitchEntity
+    sys.modules["homeassistant.components.button"].ButtonEntity = ButtonEntity
 
     # websocket_api
     ws_mod = sys.modules["homeassistant.components.websocket_api"]

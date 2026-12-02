@@ -63,6 +63,8 @@ All entities are grouped under a single **MC Timers** device:
 | `sensor.mc_timers_active_alarms` | Total count of armed alarms + running quick timers + snoozed alarms. |
 | `sensor.mc_timers_next_quick_timer` | Earliest completing quick timer or `None`. |
 | `binary_sensor.mc_timers_ringing` | `on` while any alarm or timer is actively ringing (attributes list every ringing alarm). |
+| `button.mc_timers_stop_alarm` | Press to stop all ringing alarms & clear mobile notifications (ideal for Wear OS / watch tiles and dashboards). |
+| `button.mc_timers_snooze_alarm` | Press to snooze all ringing alarms. |
 | `sensor.mc_timers_<section>_next_alarm` | Automatically created/removed for each section (e.g. `sensor.mc_timers_sunday_lunch_next_alarm`). |
 | `switch.mc_timers_notify_<channel>` | Automatically created for notification channels with **Quick Toggle** enabled — great for presence automations toggling mobile alerts on/off! |
 | `switch.mc_timers_alarm_<alarm>` | Opt-in per-alarm switch created only for alarms where **Expose as HA switch** is checked. |
