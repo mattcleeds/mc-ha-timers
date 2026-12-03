@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
+from custom_components.mc_ha_timers import _read_manifest
 from custom_components.mc_ha_timers.const import DOMAIN
 from custom_components.mc_ha_timers.engine import TimersEngine
 from custom_components.mc_ha_timers.storage import TimersStorage
@@ -55,12 +57,22 @@ async def _call_ws(handler: Any, hass: Any, conn: FakeWSConnection, msg: dict[st
 async def test_websocket_registration_and_crud(fake_hass) -> None:
     storage = TimersStorage(fake_hass)
     await storage.async_load()
-    engine = TimersEngine(fake_hass, storage)
+    manifest = _read_manifest()
+    engine = TimersEngine(
+        fake_hass,
+        storage,
+        about_info={
+            "name": manifest["name"],
+            "version": manifest["version"],
+            "documentation": manifest["documentation"],
+            "issue_tracker": manifest["issue_tracker"],
+        },
+    )
     await engine.async_start()
     fake_hass.data.setdefault(DOMAIN, {})["engine"] = engine
 
     async_register_websocket_commands(fake_hass)
-    assert len(fake_hass._ws_commands) == 32
+    assert len(fake_hass._ws_commands) == 31
 
     conn = FakeWSConnection()
 
@@ -76,9 +88,9 @@ async def test_websocket_registration_and_crud(fake_hass) -> None:
         ws_section_create,
         fake_hass,
         conn,
-        {"id": 2, "type": f"{DOMAIN}/section/create", "name": "Sunday Lunch"},
+        {"id": 2, "type": f"{DOMAIN}/section/create", "name": "Morning Routine"},
     )
-    assert sec["name"] == "Sunday Lunch"
+    assert sec["name"] == "Morning Routine"
     assert len(conn.messages) >= 1
 
     # Create alarm & toggle via WS
@@ -90,8 +102,8 @@ async def test_websocket_registration_and_crud(fake_hass) -> None:
             "id": 3,
             "type": f"{DOMAIN}/alarm/create",
             "section_id": sec["id"],
-            "name": "Gravy and Serve",
-            "time": "13:30",
+            "name": "Leave House",
+            "time": "08:30",
             "enabled": False,
         },
     )
@@ -112,7 +124,7 @@ async def test_websocket_registration_and_crud(fake_hass) -> None:
             "id": 5,
             "type": f"{DOMAIN}/section/set_target_time",
             "section_id": sec["id"],
-            "target_time": "14:00",
+            "target_time": "09:00",
         },
     )
     assert shift_res["delta_minutes"] == 30
@@ -142,11 +154,11 @@ async def test_websocket_registration_and_crud(fake_hass) -> None:
             "id": 7,
             "type": f"{DOMAIN}/timer/start",
             "duration_seconds": 300,
-            "label": "rest beef",
+            "label": "break timer",
             "channel_ids": [ch["id"]],
         },
     )
-    assert qt["label"] == "Rest Beef"
+    assert qt["label"] == "Break Timer"
     assert qt["channel_ids"] == [ch["id"]]
 
     # Update settings via WS
@@ -163,24 +175,25 @@ async def test_websocket_registration_and_crud(fake_hass) -> None:
     fake_hass.states.async_set("notify.everywhere_announce", "unknown", {"friendly_name": "Everywhere"})
     fake_hass.states.async_set("notify.kitchen_echo_announce", "unknown", {"friendly_name": "Kitchen Echo Announce"})
     fake_hass.services.async_register("notify", "mobile_app_phone_1", lambda c: None)
-    fake_hass.states.async_set("input_datetime.switch_oven_on", "11:00:00", {"friendly_name": "Oven"})
+    fake_hass.states.async_set("input_datetime.morning_wake_up", "07:00:00", {"friendly_name": "Morning Wake Up"})
     discovered = await _call_ws(
         ws_discover_targets,
         fake_hass,
         conn,
         {"id": 9, "type": f"{DOMAIN}/discover_targets"},
     )
-    assert discovered["has_legacy_sunday_lunch"] is True
     assert "mobile_app_phone_1" in discovered["mobile_services"]
     assert not any(e["entity_id"] == "notify.everywhere_announce" for e in discovered["notify_entities"])
     assert any(e["entity_id"] == "notify.kitchen_echo_announce" for e in discovered["notify_entities"])
 
-    # Fetch full state
+    # Fetch full state (includes version synced from manifest.json)
     full = await _call_ws(ws_get_state, fake_hass, conn, {"id": 10, "type": f"{DOMAIN}/get_state"})
     assert len(full["sections"]) == 1
     assert len(full["alarms"]) == 1
-    assert full["alarms"][0]["time"] == "14:00"
+    assert full["alarms"][0]["time"] == "09:00"
     assert len(full["quick_timers"]) == 1
+    assert full["about"]["version"] == manifest["version"]
+    assert Path("custom_components/mc_ha_timers/manifest.json").exists()
 
     conn.subscriptions[1]()
     await engine.async_stop()

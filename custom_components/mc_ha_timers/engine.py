@@ -27,7 +27,6 @@ from .const import (
     EVENT_ALARM_STOPPED,
     EVENT_ALARM_TRIGGERED,
     EXCLUDED_NOTIFY_ENTITIES,
-    LEGACY_ACTION_STOP,
     SIGNAL_SECTIONS_UPDATED,
     SIGNAL_STATE_UPDATED,
     SIGNAL_SWITCHES_UPDATED,
@@ -89,9 +88,23 @@ def _normalize_mobile_service(service_name: str) -> str:
 class TimersEngine:
     """Core runtime engine coordinating alarms, timers, ringing, and notifications."""
 
-    def __init__(self, hass: HomeAssistant, storage: TimersStorage) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        storage: TimersStorage,
+        about_info: dict[str, Any] | None = None,
+    ) -> None:
         self.hass = hass
         self.storage = storage
+        self.about_info: dict[str, Any] = dict(
+            about_info
+            or {
+                "name": "MC Timers & Alarms",
+                "version": "unknown",
+                "documentation": "",
+                "issue_tracker": "",
+            }
+        )
 
         self.ringing_alarms: dict[str, RingingAlarm] = {}
         self._ring_tasks: dict[str, asyncio.Task[None]] = {}
@@ -230,6 +243,7 @@ class TimersEngine:
         data = self.storage.serialize_full_state(ringing)
         data["next_alarm"] = self.get_next_alarm_info()
         data["next_quick_timer"] = self.get_next_quick_timer_info()
+        data["about"] = dict(self.about_info)
         return data
 
     # ------------------------------------------------------------------
@@ -261,7 +275,7 @@ class TimersEngine:
 
         disarmed_any = False
         for alarm in due_alarms:
-            # One-shot alarms auto-disarm on trigger (matching existing Sunday Lunch behavior)
+            # One-shot alarms auto-disarm on trigger
             if not alarm.days:
                 alarm.enabled = False
                 disarmed_any = True
@@ -933,8 +947,6 @@ class TimersEngine:
         elif action.startswith(ACTION_PREFIX_SNOOZE):
             ring_id = action[len(ACTION_PREFIX_SNOOZE) :]
             await self.async_snooze_ringing(ring_id)
-        elif action == LEGACY_ACTION_STOP:
-            await self.async_stop_ringing(None)
 
     async def _async_on_mobile_cleared(self, event: Event) -> None:
         """Stop a ringing alarm when its notification is swiped away / dismissed on Android or Wear OS."""

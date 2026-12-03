@@ -108,7 +108,7 @@ class _BaseTimerSensor(SensorEntity):
 
 
 class GlobalNextAlarmSensor(_BaseTimerSensor):
-    """Global next alarm sensor (drop-in replacement for sensor.next_cooking_alarm)."""
+    """Global next upcoming alarm or quick timer sensor."""
 
     _attr_name = "Next Alarm"
     _attr_icon = "mdi:alarm"

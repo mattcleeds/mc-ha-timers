@@ -23,9 +23,9 @@ from custom_components.mc_ha_timers.models import (
 
 
 def test_to_title_case() -> None:
-    assert to_title_case("sunday lunch") == "Sunday Lunch"
-    assert to_title_case("meat out / veg on (oven 200)") == "Meat Out / Veg On (Oven 200)"
-    assert to_title_case("chef's roast chicken") == "Chef's Roast Chicken"
+    assert to_title_case("morning routine") == "Morning Routine"
+    assert to_title_case("wake up / stretch (daily)") == "Wake Up / Stretch (Daily)"
+    assert to_title_case("alex's weekday schedule") == "Alex's Weekday Schedule"
     assert to_title_case("{name} is ready now") == "{name} Is Ready Now"
     assert to_title_case("   ") == ""
 
@@ -96,19 +96,19 @@ def test_compute_next_alarm_datetime_repeating() -> None:
 
 
 def test_dataclass_roundtrips() -> None:
-    sec = Section(id="sec_1", name="Sunday Lunch", icon="mdi:silverware-fork-knife")
+    sec = Section(id="sec_1", name="Morning Routine", icon="mdi:alarm")
     assert Section.from_dict(sec.to_dict()) == sec
 
     alm = Alarm(
         id="alm_1",
         section_id="sec_1",
-        name="Meat In",
-        time="11:30:00",
+        name="Wake Up",
+        time="07:30:00",
         enabled=True,
         days=[6, 6],
         expose_entity=True,
     )
-    assert alm.time == "11:30"
+    assert alm.time == "07:30"
     assert alm.days == [6]
     assert Alarm.from_dict(alm.to_dict()) == alm
 

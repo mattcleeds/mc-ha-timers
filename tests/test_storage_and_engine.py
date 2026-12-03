@@ -53,31 +53,31 @@ async def test_title_case_on_create_and_update(fake_hass) -> None:
     sec = await engine.storage.async_create_section("weekday morning")
     assert sec.name == "Weekday Morning"
 
-    updated_sec = await engine.storage.async_update_section(sec.id, name="chef's morning routine")
-    assert updated_sec.name == "Chef's Morning Routine"
+    updated_sec = await engine.storage.async_update_section(sec.id, name="alex's morning routine")
+    assert updated_sec.name == "Alex's Morning Routine"
 
     alm = await engine.storage.async_create_alarm(
         sec.id,
-        "switch oven on / prep meat",
-        "11:00",
-        custom_message="time to preheat the oven for {section}",
+        "wake up / stretch",
+        "07:00",
+        custom_message="time to start {section}",
     )
-    assert alm.name == "Switch Oven On / Prep Meat"
-    assert alm.custom_message == "Time To Preheat The Oven For {section}"
+    assert alm.name == "Wake Up / Stretch"
+    assert alm.custom_message == "Time To Start {section}"
 
     updated_alm = await engine.storage.async_update_alarm(
         alm.id,
-        name="gravy & serve",
-        custom_message="dinner is served!",
+        name="pack & leave",
+        custom_message="time to head out!",
     )
-    assert updated_alm.name == "Gravy & Serve"
-    assert updated_alm.custom_message == "Dinner Is Served!"
+    assert updated_alm.name == "Pack & Leave"
+    assert updated_alm.custom_message == "Time To Head Out!"
     await engine.async_stop()
 
 
 async def test_section_sort_options(fake_hass) -> None:
     engine = await _make_engine(fake_hass)
-    sec = await engine.storage.async_create_section("Kitchen")
+    sec = await engine.storage.async_create_section("Daily")
     assert sec.sort_by == "time_asc"
 
     await engine.storage.async_create_alarm(sec.id, "Zebra", "11:00")
@@ -120,78 +120,57 @@ async def test_section_sort_options(fake_hass) -> None:
 
 async def test_section_shift_and_target_time(fake_hass) -> None:
     engine = await _make_engine(fake_hass)
-    sec = await engine.storage.async_create_section("Sunday Lunch", icon="mdi:silverware-fork-knife")
-    a1 = await engine.storage.async_create_alarm(sec.id, "Switch Oven On", "11:00", enabled=True)
-    a2 = await engine.storage.async_create_alarm(sec.id, "Meat In", "11:30", enabled=True)
-    a3 = await engine.storage.async_create_alarm(sec.id, "Gravy and Serve", "13:30", enabled=True)
+    sec = await engine.storage.async_create_section("Morning Routine", icon="mdi:alarm")
+    a1 = await engine.storage.async_create_alarm(sec.id, "Wake Up", "07:00", enabled=True)
+    a2 = await engine.storage.async_create_alarm(sec.id, "Breakfast", "07:30", enabled=True)
+    a3 = await engine.storage.async_create_alarm(sec.id, "Leave House", "08:30", enabled=True)
     await engine.storage.async_update_section(sec.id, anchor_alarm_id=a3.id)
 
-    # Shift entire section so Gravy and Serve lands on 14:00 (+30 min)
-    res = await engine.storage.async_set_section_target_time(sec.id, "14:00")
+    # Shift entire section so Leave House lands on 09:00 (+30 min)
+    res = await engine.storage.async_set_section_target_time(sec.id, "09:00")
     assert res["delta_minutes"] == 30
     assert res["shifted_count"] == 3
-    assert engine.storage.alarms[a1.id].time == "11:30"
-    assert engine.storage.alarms[a2.id].time == "12:00"
-    assert engine.storage.alarms[a3.id].time == "14:00"
+    assert engine.storage.alarms[a1.id].time == "07:30"
+    assert engine.storage.alarms[a2.id].time == "08:00"
+    assert engine.storage.alarms[a3.id].time == "09:00"
 
     # Shift earlier by -45 min
     shifted = await engine.storage.async_shift_section(sec.id, -45)
     assert shifted == 3
-    assert engine.storage.alarms[a1.id].time == "10:45"
-    assert engine.storage.alarms[a2.id].time == "11:15"
-    assert engine.storage.alarms[a3.id].time == "13:15"
+    assert engine.storage.alarms[a1.id].time == "06:45"
+    assert engine.storage.alarms[a2.id].time == "07:15"
+    assert engine.storage.alarms[a3.id].time == "08:15"
 
     # Persistence reload check
     reloaded = TimersStorage(fake_hass)
     await reloaded.async_load()
-    assert reloaded.alarms[a3.id].time == "13:15"
+    assert reloaded.alarms[a3.id].time == "08:15"
     await engine.async_stop()
 
 
-async def test_legacy_sunday_lunch_importer(fake_hass) -> None:
-    # Populate simulated HA helpers and notify targets
-    fake_hass.states.async_set("notify.everywhere_announce", "unknown", {"friendly_name": "Everywhere Announce"})
-    fake_hass.states.async_set("notify.kitchen_echo_announce", "unknown", {"friendly_name": "Kitchen Echo Announce"})
-    fake_hass.states.async_set("notify.living_room_echo_announce", "unknown", {"friendly_name": "Living Room Echo Announce"})
-    fake_hass.services.async_register("notify", "mobile_app_phone_1", lambda c: None)
-    fake_hass.services.async_register("notify", "mobile_app_phone_2", lambda c: None)
-
-    fake_hass.states.async_set("input_datetime.switch_oven_on", "10:45:00", {"friendly_name": "Switch Oven On"})
-    fake_hass.states.async_set("input_boolean.switch_oven_on", "on")
-    fake_hass.states.async_set("input_datetime.gravy_and_serve", "13:30:00", {"friendly_name": "Gravy and Serve"})
-    fake_hass.states.async_set("input_boolean.gravy_and_serve", "on")
+async def test_import_input_datetimes(fake_hass) -> None:
+    fake_hass.states.async_set(
+        "input_datetime.morning_wake_up", "07:15:00", {"friendly_name": "morning wake up"}
+    )
+    fake_hass.states.async_set("input_boolean.morning_wake_up", "on")
+    fake_hass.states.async_set(
+        "input_datetime.leave_house", "08:30:00", {"friendly_name": "leave house"}
+    )
+    fake_hass.states.async_set("input_boolean.leave_house", "off")
 
     engine = await _make_engine(fake_hass)
-    result = await engine.storage.async_import_legacy_sunday_lunch()
+    sec = await engine.storage.async_create_section("Morning Routine")
+    count = await engine.storage.async_import_input_datetimes(
+        sec.id,
+        ["input_datetime.morning_wake_up", "input_datetime.leave_house"],
+    )
+    assert count == 2
 
-    assert result["imported_sections"] == ["Sunday Lunch", "Extra Sunday Lunch"]
-    assert result["imported_alarms"] == 19
-    assert set(result["imported_channels"]) == {
-        "Alexa Announce",
-        "Phone 1",
-        "Phone 2",
-    }
-
-    # Verify imported times & enabled state from live helpers
     alarms_by_name = {a.name: a for a in engine.storage.alarms.values()}
-    assert alarms_by_name["Switch Oven On"].time == "10:45"
-    assert alarms_by_name["Switch Oven On"].enabled is True
-    assert alarms_by_name["Gravy And Serve"].time == "13:30"
-
-    # Verify anchor alarm was automatically set to Gravy And Serve
-    sunday_sec = next(s for s in engine.storage.sections.values() if s.name == "Sunday Lunch")
-    assert sunday_sec.anchor_alarm_id == alarms_by_name["Gravy And Serve"].id
-
-    # Verify Alexa Announce uses individual entities (not notify.everywhere_announce) and phones auto-discovered
-    ch_by_name = {c.name: c for c in engine.storage.channels.values()}
-    assert ch_by_name["Alexa Announce"].config["entity_ids"] == [
-        "notify.kitchen_echo_announce",
-        "notify.living_room_echo_announce",
-    ]
-    assert ch_by_name["Alexa Announce"].config["message_template"] == "Alert: {name}"
-    assert "notify.everywhere_announce" not in ch_by_name["Alexa Announce"].config["entity_ids"]
-    assert ch_by_name["Phone 1"].config["service"] == "mobile_app_phone_1"
-    assert ch_by_name["Phone 2"].config["service"] == "mobile_app_phone_2"
+    assert alarms_by_name["Morning Wake Up"].time == "07:15"
+    assert alarms_by_name["Morning Wake Up"].enabled is True
+    assert alarms_by_name["Leave House"].time == "08:30"
+    assert alarms_by_name["Leave House"].enabled is False
     await engine.async_stop()
 
 
@@ -224,7 +203,7 @@ async def test_alexa_announce_offline_and_error_isolation(fake_hass) -> None:
                 "notify.master_bedroom_echo_announce",
                 "notify.living_room_echo_announce",
             ],
-            "message_template": "Cooking alert: {name}",
+            "message_template": "Alert: {name}",
         },
     )
 
@@ -366,7 +345,7 @@ async def test_alarm_trigger_repeating_mobile_stop_and_snooze(fake_hass) -> None
         channel_type=CHANNEL_TYPE_NOTIFY_ENTITY,
         enabled=True,
         is_default=True,
-        config={"entity_ids": ["notify.kitchen_echo_announce"], "message_template": "Cooking alert: {name}"},
+        config={"entity_ids": ["notify.kitchen_echo_announce"], "message_template": "Alert: {name}"},
     )
     await engine.storage.async_create_channel(
         name="Primary Phone",
@@ -376,7 +355,7 @@ async def test_alarm_trigger_repeating_mobile_stop_and_snooze(fake_hass) -> None
         show_quick_toggle=True,
         config={
             "service": "mobile_app_phone_1",
-            "title_template": "🍳 {section}",
+            "title_template": "⏰ {section}",
             "message_template": "{name}",
             "repeating": True,
             "repeat_count": 5,
@@ -386,13 +365,13 @@ async def test_alarm_trigger_repeating_mobile_stop_and_snooze(fake_hass) -> None
         },
     )
     await engine.storage.async_create_channel(
-        name="Kitchen TTS",
+        name="Living Room TTS",
         channel_type=CHANNEL_TYPE_TTS,
         enabled=True,
         is_default=True,
         config={
             "tts_entity_id": "tts.google_en_com",
-            "media_player_entity_id": "media_player.kitchen",
+            "media_player_entity_id": "media_player.living_room",
             "message_template": "{section}: {name}",
         },
     )
@@ -404,10 +383,10 @@ async def test_alarm_trigger_repeating_mobile_stop_and_snooze(fake_hass) -> None
         config={"service": "script.alarm_flash", "data": {"alarm": "{name}"}},
     )
 
-    sec = await engine.storage.async_create_section("Sunday Lunch")
-    one_shot = await engine.storage.async_create_alarm(sec.id, "Meat In", "11:30", enabled=True)
+    sec = await engine.storage.async_create_section("Morning Routine")
+    one_shot = await engine.storage.async_create_alarm(sec.id, "Wake Up", "11:30", enabled=True)
     recurring = await engine.storage.async_create_alarm(
-        sec.id, "Weekly Roast Check", "11:30", enabled=True, days=[6]  # Sunday
+        sec.id, "Weekly Reminder", "11:30", enabled=True, days=[6]  # Sunday
     )
 
     # Fire minute tick
@@ -481,9 +460,9 @@ async def test_quick_timers_and_entities_and_services(fake_hass) -> None:
         show_quick_toggle=True,
         config={"service": "mobile_app_phone_1"},
     )
-    sec = await engine.storage.async_create_section("Sunday Lunch")
+    sec = await engine.storage.async_create_section("Morning Routine")
     alm = await engine.storage.async_create_alarm(
-        sec.id, "Meat In", "11:30", enabled=True, expose_entity=True
+        sec.id, "Wake Up", "11:30", enabled=True, expose_entity=True
     )
 
     # Instantiate entities directly and verify values
@@ -495,8 +474,8 @@ async def test_quick_timers_and_entities_and_services(fake_hass) -> None:
     ch_sw = ChannelToggleSwitch(entry, engine, ch.id)
     alm_sw = AlarmExposedSwitch(entry, engine, alm.id)
 
-    assert next_sensor.native_value == "Meat In (11:30 AM)"
-    assert sec_sensor.native_value == "Meat In (11:30 AM)"
+    assert next_sensor.native_value == "Wake Up (11:30 AM)"
+    assert sec_sensor.native_value == "Wake Up (11:30 AM)"
     assert count_sensor.native_value == 1
     assert qt_sensor.native_value == "None"
     assert ring_bs.is_on is False
@@ -504,10 +483,10 @@ async def test_quick_timers_and_entities_and_services(fake_hass) -> None:
     assert alm_sw.is_on is True
 
     # Start a 10-minute quick timer -> becomes earliest global alarm (10:10 AM)!
-    qt = await engine.async_start_quick_timer(600, label="boil eggs")
-    assert qt.label == "Boil Eggs"
-    assert next_sensor.native_value == "Boil Eggs (10:10 AM)"
-    assert qt_sensor.native_value == "Boil Eggs (10:10 AM)"
+    qt = await engine.async_start_quick_timer(600, label="break timer")
+    assert qt.label == "Break Timer"
+    assert next_sensor.native_value == "Break Timer (10:10 AM)"
+    assert qt_sensor.native_value == "Break Timer (10:10 AM)"
     assert count_sensor.native_value == 2
 
     # Pause, adjust +60s, resume, cancel
@@ -529,18 +508,18 @@ async def test_quick_timers_and_entities_and_services(fake_hass) -> None:
 
     # Register & invoke HA services by section name
     await async_register_services(fake_hass)
-    await fake_hass.services.async_call(DOMAIN, "arm_section", {"section": "Sunday Lunch"})
+    await fake_hass.services.async_call(DOMAIN, "arm_section", {"section": "Morning Routine"})
     assert engine.storage.alarms[alm.id].enabled is True
 
     await fake_hass.services.async_call(
-        DOMAIN, "shift_section", {"section": "Sunday Lunch", "minutes": 15}
+        DOMAIN, "shift_section", {"section": "Morning Routine", "minutes": 15}
     )
     assert engine.storage.alarms[alm.id].time == "11:45"
 
     await fake_hass.services.async_call(
         DOMAIN,
         "set_section_target_time",
-        {"section": "Sunday Lunch", "target_time": "12:00"},
+        {"section": "Morning Routine", "target_time": "12:00"},
     )
     assert engine.storage.alarms[alm.id].time == "12:00"
     await engine.async_stop()

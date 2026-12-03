@@ -10,15 +10,10 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    CHANNEL_TYPE_MOBILE_APP,
-    CHANNEL_TYPE_NOTIFY_ENTITY,
     DEFAULT_QUICK_TIMER_PRESETS,
     DEFAULT_SECTION_SORT,
     DEFAULT_SNOOZE_MINUTES,
     DEFAULT_TIME_FORMAT,
-    EXCLUDED_NOTIFY_ENTITIES,
-    LEGACY_EXTRA_SUNDAY_LUNCH_IDS,
-    LEGACY_SUNDAY_LUNCH_IDS,
     SECTION_SORT_NAME_ASC,
     SECTION_SORT_NAME_DESC,
     SECTION_SORT_OPTIONS,
@@ -357,7 +352,7 @@ class TimersStorage:
         """Shift all alarms in a section so the anchor alarm lands on target_time.
 
         If anchor_alarm_id is omitted, uses section.anchor_alarm_id or the latest
-        alarm in the section (e.g. 'Gravy and Serve').
+        alarm in the section (e.g. 'Leave House').
         """
         sec = self.sections.get(section_id)
         if not sec:
@@ -647,150 +642,8 @@ class TimersStorage:
         return dict(self.settings)
 
     # ------------------------------------------------------------------
-    # Legacy Home Assistant Helper Importers
+    # Home Assistant Helper Importer
     # ------------------------------------------------------------------
-
-    async def async_import_legacy_sunday_lunch(self) -> dict[str, Any]:
-        """One-click import of existing Sunday Lunch input_datetime/input_boolean helpers & notify targets."""
-        imported_channels: list[str] = []
-        imported_sections: list[str] = []
-        imported_alarms = 0
-
-        # 1. Detect and create notification channels if not already created
-        existing_names = {c.name.lower() for c in self.channels.values()}
-
-        # Discover individual Alexa announce entities (explicitly excluding notify.everywhere_announce)
-        alexa_entities = sorted(
-            st.entity_id
-            for st in self.hass.states.async_all("notify")
-            if st.entity_id not in EXCLUDED_NOTIFY_ENTITIES
-            and st.entity_id.endswith("_announce")
-        )
-        if (
-            (alexa_entities or self.hass.states.get("notify.everywhere_announce") is not None)
-            and "alexa announce" not in existing_names
-        ):
-            ch = await self.async_create_channel(
-                name="Alexa Announce",
-                channel_type=CHANNEL_TYPE_NOTIFY_ENTITY,
-                enabled=True,
-                is_default=True,
-                show_quick_toggle=True,
-                icon="mdi:bullhorn",
-                config={
-                    "entity_ids": alexa_entities,
-                    "message_template": "Alert: {name}",
-                },
-            )
-            imported_channels.append(ch.name)
-
-        notify_services = self.hass.services.async_services().get("notify", {})
-        existing_mobile_services = {
-            str(c.config.get("service", "")).removeprefix("notify.")
-            for c in self.channels.values()
-            if c.type == CHANNEL_TYPE_MOBILE_APP
-        }
-
-        for srv_name in sorted(notify_services.keys()):
-            if not srv_name.startswith("mobile_app_"):
-                continue
-            if srv_name in existing_mobile_services:
-                continue
-            raw_label = srv_name.removeprefix("mobile_app_").replace("_", " ")
-            friendly_label = to_title_case(raw_label) or srv_name
-            if friendly_label.lower() in existing_names:
-                continue
-            ch = await self.async_create_channel(
-                name=friendly_label,
-                channel_type=CHANNEL_TYPE_MOBILE_APP,
-                enabled=True,
-                is_default=True,
-                show_quick_toggle=True,
-                icon="mdi:cellphone-sound",
-                config={
-                    "service": srv_name,
-                    "title_template": "🍳 {section}",
-                    "message_template": "{name}",
-                    "repeating": True,
-                    "repeat_count": 20,
-                    "repeat_interval": 5,
-                    "android_alarm_stream": True,
-                    "ios_critical": False,
-                    "include_snooze": True,
-                },
-            )
-            existing_names.add(ch.name.lower())
-            imported_channels.append(ch.name)
-
-        # 2. Import Sunday Lunch + Extra Sunday Lunch sections from live HA helpers
-        groups = [
-            (
-                "Sunday Lunch",
-                "mdi:silverware-fork-knife",
-                "#f59e0b",
-                LEGACY_SUNDAY_LUNCH_IDS,
-                "gravy_and_serve",
-            ),
-            (
-                "Extra Sunday Lunch",
-                "mdi:pot-steam",
-                "#ef4444",
-                LEGACY_EXTRA_SUNDAY_LUNCH_IDS,
-                None,
-            ),
-        ]
-
-        default_fallback_minutes = 11 * 60  # 11:00 if a helper isn't present in HA
-        for sec_name, sec_icon, sec_color, items, anchor_slug in groups:
-            sec = await self.async_create_section(
-                name=sec_name,
-                icon=sec_icon,
-                color=sec_color,
-            )
-            imported_sections.append(sec.name)
-            anchor_alarm_id: str | None = None
-
-            for idx, (slug, fallback_label) in enumerate(items):
-                dt_state = self.hass.states.get(f"input_datetime.{slug}")
-                bool_state = self.hass.states.get(f"input_boolean.{slug}")
-
-                label = fallback_label
-                time_val = shift_time_str("11:00", idx * 15)
-                enabled = False
-
-                if dt_state is not None:
-                    friendly = dt_state.attributes.get("friendly_name")
-                    if friendly:
-                        label = str(friendly)
-                    if dt_state.state not in ("unknown", "unavailable", ""):
-                        try:
-                            # Handle datetime or time strings gracefully
-                            raw_t = dt_state.state.split(" ")[-1]
-                            time_val = normalize_time_str(raw_t)
-                        except ValueError:
-                            pass
-                if bool_state is not None:
-                    enabled = bool_state.state == "on"
-
-                alarm = await self.async_create_alarm(
-                    section_id=sec.id,
-                    name=label,
-                    time=time_val,
-                    enabled=enabled,
-                )
-                imported_alarms += 1
-                if anchor_slug and slug == anchor_slug:
-                    anchor_alarm_id = alarm.id
-
-            if anchor_alarm_id:
-                await self.async_update_section(sec.id, anchor_alarm_id=anchor_alarm_id)
-
-        _ = default_fallback_minutes
-        return {
-            "imported_sections": imported_sections,
-            "imported_alarms": imported_alarms,
-            "imported_channels": imported_channels,
-        }
 
     async def async_import_input_datetimes(
         self,

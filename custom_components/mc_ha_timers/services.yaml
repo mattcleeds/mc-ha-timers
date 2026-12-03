@@ -4,9 +4,9 @@ arm_section:
   fields:
     section:
       name: Section
-      description: Section name (e.g. "Sunday Lunch") or section ID.
+      description: Section name (e.g. "Morning Routine") or section ID.
       required: true
-      example: Sunday Lunch
+      example: Morning Routine
       selector:
         text:
 
@@ -16,9 +16,9 @@ disarm_section:
   fields:
     section:
       name: Section
-      description: Section name (e.g. "Sunday Lunch") or section ID.
+      description: Section name (e.g. "Morning Routine") or section ID.
       required: true
-      example: Sunday Lunch
+      example: Morning Routine
       selector:
         text:
 
@@ -30,7 +30,7 @@ shift_section:
       name: Section
       description: Section name or ID.
       required: true
-      example: Sunday Lunch
+      example: Morning Routine
       selector:
         text:
     minutes:
@@ -47,28 +47,28 @@ shift_section:
 set_section_target_time:
   name: Set section target time
   description: >-
-    Shift all alarms in a section together so the anchor alarm (e.g. "Gravy and Serve")
+    Shift all alarms in a section together so the anchor alarm (e.g. "Leave House")
     lands on the desired target time.
   fields:
     section:
       name: Section
       description: Section name or ID.
       required: true
-      example: Sunday Lunch
+      example: Morning Routine
       selector:
         text:
     target_time:
       name: Target time
       description: Desired clock time in HH:MM (24-hour format).
       required: true
-      example: "13:30"
+      example: "08:30"
       selector:
         time:
     anchor_alarm:
       name: Anchor alarm
       description: Optional alarm name or ID to anchor on. Defaults to the section's anchor or latest alarm.
       required: false
-      example: Gravy and Serve
+      example: Leave House
       selector:
         text:
 
@@ -80,7 +80,7 @@ set_alarm_state:
       name: Alarm
       description: Alarm name or ID.
       required: true
-      example: Meat In
+      example: Wake Up
       selector:
         text:
     enabled:
@@ -106,9 +106,9 @@ start_quick_timer:
           unit_of_measurement: s
     label:
       name: Label
-      description: Optional label for the timer (e.g. "Rest Chicken").
+      description: Optional label for the timer (e.g. "Break Timer").
       required: false
-      example: Rest Chicken
+      example: Break Timer
       selector:
         text:
     channels:

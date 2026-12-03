@@ -6,18 +6,19 @@
 const DOMAIN = "mc_ha_timers";
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const SECTION_ICON_PRESETS = [
-  "mdi:silverware-fork-knife",
-  "mdi:pot-steam",
-  "mdi:chef-hat",
   "mdi:alarm",
   "mdi:weather-sunset-up",
+  "mdi:calendar-clock",
+  "mdi:briefcase-clock",
   "mdi:pill",
   "mdi:dumbbell",
   "mdi:trash-can-outline",
   "mdi:washing-machine",
-  "mdi:briefcase-clock",
   "mdi:school",
-  "mdi:calendar-clock",
+  "mdi:silverware-fork-knife",
+  "mdi:pot-steam",
+  "mdi:chef-hat",
+  "mdi:bell-ring-outline",
 ];
 const SECTION_COLOR_PRESETS = [
   "#f59e0b",
@@ -1337,16 +1338,6 @@ class MCTimersPanel extends HTMLElement {
           break;
 
         // Importers
-        case "import-legacy-sunday-lunch": {
-          const res = await this._callWS(`${DOMAIN}/import/legacy_sunday_lunch`);
-          this._showToast(
-            `Imported ${res.imported_alarms} alarms, ${res.imported_sections.length} sections, ${res.imported_channels.length} channels!`
-          );
-          this._activeTab = "alarms";
-          this._renderContent();
-          break;
-        }
-
         case "open-import-helpers":
           await this._refreshTargets();
           this._openImportHelpersModal();
@@ -1780,28 +1771,12 @@ class MCTimersPanel extends HTMLElement {
       </div>
     `;
 
-    // Offer 1-click Sunday Lunch import if no sections yet and legacy helpers detected
-    if (sections.length === 0 && this._targets?.has_legacy_sunday_lunch) {
-      html += `
-        <div class="callout">
-          <div class="callout-text">
-            <h3>Existing Sunday Lunch Helpers Detected!</h3>
-            <p>Import all 19 Sunday Lunch &amp; Extra Sunday Lunch alarms with their current times, plus your Alexa Announce &amp; Mobile alert channels in one click.</p>
-          </div>
-          <button class="btn primary" data-action="import-legacy-sunday-lunch">
-            <ha-icon icon="mdi:import" style="--mdc-icon-size:18px"></ha-icon>
-            Import Sunday Lunch Setup
-          </button>
-        </div>
-      `;
-    }
-
     if (sections.length === 0) {
       html += `
         <div class="card empty-state">
           <ha-icon icon="mdi:alarm-plus" style="--mdc-icon-size:48px;opacity:0.6"></ha-icon>
           <h3>No alarm sections yet</h3>
-          <p>Create sections like <b>Sunday Lunch</b>, <b>Weekday Morning</b>, or <b>Medication</b> to organize your alarms.</p>
+          <p>Create sections like <b>Morning Routine</b>, <b>Workday</b>, or <b>Medication</b> to organize your alarms.</p>
           <div style="margin-top:16px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
             <button class="btn primary" data-action="open-create-section">
               <ha-icon icon="mdi:plus" style="--mdc-icon-size:18px"></ha-icon>
@@ -1950,7 +1925,7 @@ class MCTimersPanel extends HTMLElement {
           </div>
           <div class="field">
             <label>Optional Label</label>
-            <input type="text" id="qt-label-input" placeholder="e.g. Boil Eggs, Rest Meat, Brew Tea"
+            <input type="text" id="qt-label-input" placeholder="e.g. Laundry, Break Timer, Tea"
                    value="${escapeHtml(this._qtForm.label)}" data-input="qt-label">
           </div>
 
@@ -2196,8 +2171,16 @@ class MCTimersPanel extends HTMLElement {
 
   _renderSettingsTab(settings) {
     const presetsCsv = (this._state?.quick_timer_presets || [])
-      .map((s) => Math.round(s / 60))
+      .map((s) => Number((s / 60).toFixed(2)))
       .join(", ");
+    const about = this._state?.about || this._panel?.config || {};
+    const appName = about.name || "MC Timers & Alarms";
+    const version = about.version || "unknown";
+    const docUrl = about.documentation || "";
+    const issueUrl = about.issue_tracker || "";
+    const secCount = (this._state?.sections || []).length;
+    const almCount = (this._state?.alarms || []).length;
+    const chCount = (this._state?.channels || []).length;
 
     return `
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:18px;align-items:start">
@@ -2232,31 +2215,30 @@ class MCTimersPanel extends HTMLElement {
         <div class="card card-pad">
           <div class="card-title">Import from Existing HA Helpers</div>
           <p class="help-text" style="margin-top:0">
-            Migrate existing <code>input_datetime</code> / <code>input_boolean</code> alarm helpers straight into MC Timers &amp; Alarms without re-typing times.
+            Import existing <code>input_datetime</code> / <code>input_boolean</code> helpers straight into any section without re-typing times.
           </p>
           <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">
-            <button class="btn primary" data-action="import-legacy-sunday-lunch">
-              <ha-icon icon="mdi:silverware-fork-knife" style="--mdc-icon-size:18px"></ha-icon>
-              One-Click Import: Sunday Lunch Setup
-            </button>
-            <button class="btn" data-action="open-import-helpers">
+            <button class="btn primary" data-action="open-import-helpers">
               <ha-icon icon="mdi:import" style="--mdc-icon-size:18px"></ha-icon>
               Import Selected input_datetime Helpers...
             </button>
           </div>
 
           <hr style="border:none;border-top:1px solid var(--divider-color,rgba(255,255,255,0.08));margin:20px 0">
-          <div class="card-title" style="font-size:15px">Dashboard Pill Snippet</div>
+          <div class="card-title" style="font-size:15px">Dashboard Badge Snippet</div>
           <p class="help-text" style="margin-top:0">
-            Drop-in replacement for your existing Next Alarm dashboard badge (also available per-section as <code>sensor.mc_timers_&lt;section&gt;_next_alarm</code>):
+            Add a Next Alarm badge to any dashboard (also available per-section as <code>sensor.mc_timers_&lt;section&gt;_next_alarm</code>):
           </p>
           <div class="code-block">type: entity
 entity: sensor.mc_timers_next_alarm
 name: Next Alarm
-icon: mdi:chef-hat
+icon: mdi:alarm
 show_name: true
 show_state: true
 show_icon: true
+tap_action:
+  action: navigate
+  navigation_path: /mc-timers
 visibility:
   - condition: not
     conditions:
@@ -2264,7 +2246,48 @@ visibility:
         entity_id: sensor.mc_timers_next_alarm
         state:
           - "None"
-          - unknown</div>
+          - unknown
+          - unavailable</div>
+        </div>
+
+        <div class="card card-pad">
+          <div class="card-title">
+            <span>About</span>
+            <span class="badge repeat" style="font-size:12px;padding:3px 9px">v${escapeHtml(version)}</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <div style="font-size:15px;font-weight:600">${escapeHtml(appName)}</div>
+            <div class="help-text">
+              Version <code>v${escapeHtml(version)}</code>
+            </div>
+            <div class="alarm-badges">
+              <span class="badge">${secCount} ${secCount === 1 ? "Section" : "Sections"}</span>
+              <span class="badge">${almCount} ${almCount === 1 ? "Alarm" : "Alarms"}</span>
+              <span class="badge">${chCount} ${chCount === 1 ? "Channel" : "Channels"}</span>
+            </div>
+            ${
+              docUrl || issueUrl
+                ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+                     ${
+                       docUrl
+                         ? `<a class="btn sm" style="text-decoration:none" href="${escapeHtml(docUrl)}" target="_blank" rel="noopener noreferrer">
+                              <ha-icon icon="mdi:book-open-variant" style="--mdc-icon-size:15px"></ha-icon>
+                              Documentation
+                            </a>`
+                         : ""
+                     }
+                     ${
+                       issueUrl
+                         ? `<a class="btn sm" style="text-decoration:none" href="${escapeHtml(issueUrl)}" target="_blank" rel="noopener noreferrer">
+                              <ha-icon icon="mdi:bug-outline" style="--mdc-icon-size:15px"></ha-icon>
+                              Report an Issue
+                            </a>`
+                         : ""
+                     }
+                   </div>`
+                : ""
+            }
+          </div>
         </div>
       </div>
     `;
@@ -2376,8 +2399,8 @@ visibility:
     this._modal = { type: "section", section };
     const isEdit = Boolean(section);
     const channels = this._state?.channels || [];
-    const selectedIcon = section?.icon || "mdi:silverware-fork-knife";
-    const selectedColor = section?.color || "#f59e0b";
+    const selectedIcon = section?.icon || "mdi:alarm";
+    const selectedColor = section?.color || "#3b82f6";
     const selectedSortBy = section?.sort_by || "time_asc";
     const selectedChannels = new Set(section?.channel_ids || []);
 
@@ -2395,7 +2418,7 @@ visibility:
             <div class="field">
               <label>Section Name</label>
               <input type="text" id="sec-name" value="${escapeHtml(section?.name || "")}"
-                     placeholder="e.g. Sunday Lunch, Weekday Morning, Medication">
+                     placeholder="e.g. Morning Routine, Workday, Medication">
             </div>
             <div class="field">
               <label>Icon (MDI)</label>
@@ -2547,7 +2570,7 @@ visibility:
             <div class="field">
               <label>Alarm Name</label>
               <input type="text" id="alm-name" value="${escapeHtml(alarm?.name || "")}"
-                     placeholder="e.g. Switch Oven On and Prepare Meat">
+                     placeholder="e.g. Wake Up, Take Medication, Leave House">
             </div>
             <div class="field-row">
               <div class="field">
@@ -2587,7 +2610,7 @@ visibility:
             <div class="field">
               <label>Notes / Instructions (optional)</label>
               <input type="text" id="alm-notes" value="${escapeHtml(alarm?.notes || "")}"
-                     placeholder="e.g. 200°C fan, middle shelf">
+                     placeholder="Optional reminder notes">
             </div>
 
             <div class="field-row">
@@ -2615,7 +2638,7 @@ visibility:
 
             <label class="checkbox-row">
               <input type="checkbox" id="alm-anchor" ${isAnchor ? "checked" : ""}>
-              <span>Use as this section's <b>Target Time Anchor</b> (e.g. "Gravy and Serve")</span>
+              <span>Use as this section's <b>Target Time Anchor</b> (e.g. "Leave House")</span>
             </label>
 
             ${
@@ -3322,7 +3345,7 @@ visibility:
           <div class="modal-body">
             ${
               sections.length === 0
-                ? `<p class="help-text">Create a section first (or use One-Click Import for Sunday Lunch).</p>`
+                ? `<p class="help-text">Create a section first before importing helpers.</p>`
                 : `
                   <div class="field">
                     <label>Target Section</label>

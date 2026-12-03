@@ -69,7 +69,6 @@ EXCLUDED_NOTIFY_ENTITIES = frozenset({"notify.everywhere_announce"})
 # Mobile notification action prefixes
 ACTION_PREFIX_STOP = "MC_TIMER_STOP_"
 ACTION_PREFIX_SNOOZE = "MC_TIMER_SNOOZE_"
-LEGACY_ACTION_STOP = "STOP_COOKING_ALARM"
 
 # Events
 EVENT_ALARM_TRIGGERED = f"{DOMAIN}_alarm_triggered"
@@ -84,29 +83,3 @@ SIGNAL_SWITCHES_UPDATED = f"{DOMAIN}_switches_updated"
 
 # Default quick timer presets (seconds)
 DEFAULT_QUICK_TIMER_PRESETS: list[int] = [60, 180, 300, 600, 900, 1200, 1800, 2700, 3600]
-
-# Known Sunday Lunch helper IDs for 1-click legacy migration
-LEGACY_SUNDAY_LUNCH_IDS: list[tuple[str, str]] = [
-    ("switch_oven_on", "Switch Oven On and Prepare Meat"),
-    ("meat_in", "Meat In"),
-    ("prep_veg_and_potatoes", "Prep Veg & Potatoes"),
-    ("top_oven_on_full_and_tray_in", "Top Oven Full + Tray In"),
-    ("roast_potatoes_in", "Roast Potatoes In"),
-    ("meat_out_veg_on_oven_200_get_yorks_out", "Meat Out / Veg On / Oven 200 / Yorks Out"),
-    ("yorks_in_turn_roasts_chicken_stuffing_in", "Yorks In / Turn Roasts / Stuffing"),
-    ("bread_sauce_kettle_on_carve", "Bread Sauce / Kettle / Carve"),
-    ("gravy_and_serve", "Gravy and Serve"),
-]
-
-LEGACY_EXTRA_SUNDAY_LUNCH_IDS: list[tuple[str, str]] = [
-    ("air_fryer_on_at_180", "Air Fryer On at 180"),
-    ("chicken_in_air_fryer", "Chicken In Air Fryer"),
-    ("kettle_on_for_potatoes", "Kettle On (Potatoes)"),
-    ("start_cooking_potatoes", "Start Cooking Potatoes"),
-    ("air_fryer_turn_chicken", "Air Fryer Turn Chicken"),
-    ("other_yorks_in", "Other Yorks In"),
-    ("air_fryer_chicken_out", "Air Fryer Chicken Out"),
-    ("kettle_on_for_stuffing", "Kettle On For Stuffing"),
-    ("prepare_stuffing", "Prepare Stuffing"),
-    ("separate_stuffing_in", "Separate Stuffing In"),
-]
