@@ -2171,7 +2171,7 @@ class MCTimersPanel extends HTMLElement {
 
   _renderSettingsTab(settings) {
     const presetsCsv = (this._state?.quick_timer_presets || [])
-      .map((s) => Math.round(s / 60))
+      .map((s) => Number((s / 60).toFixed(2)))
       .join(", ");
     const about = this._state?.about || this._panel?.config || {};
     const appName = about.name || "MC Timers & Alarms";
