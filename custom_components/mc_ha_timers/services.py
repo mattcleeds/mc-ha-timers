@@ -63,6 +63,27 @@ def _resolve_alarm_id(engine: TimersEngine, alarm_ref: str) -> str:
     raise HomeAssistantError(f"Alarm not found: {alarm_ref}")
 
 
+def _resolve_channel_ids(engine: TimersEngine, channel_refs: list[str] | None) -> list[str] | None:
+    """Resolve channel IDs or case-insensitive channel names."""
+    if channel_refs is None:
+        return None
+    resolved: list[str] = []
+    for ref in channel_refs:
+        if ref in engine.storage.channels:
+            resolved.append(ref)
+            continue
+        lower = ref.strip().lower()
+        match = next(
+            (c.id for c in engine.storage.channels.values() if c.name.strip().lower() == lower),
+            None,
+        )
+        if match:
+            resolved.append(match)
+        else:
+            raise HomeAssistantError(f"Notification channel not found: {ref}")
+    return resolved
+
+
 async def async_register_services(hass: HomeAssistant) -> None:
     """Register all integration services."""
 
@@ -109,7 +130,13 @@ async def async_register_services(hass: HomeAssistant) -> None:
         engine = _get_engine(hass)
         duration = int(call.data["duration_seconds"])
         label = str(call.data.get("label", ""))
-        await engine.async_start_quick_timer(duration_seconds=duration, label=label)
+        raw_channels = call.data.get("channels")
+        channel_ids = _resolve_channel_ids(engine, raw_channels) if raw_channels is not None else None
+        await engine.async_start_quick_timer(
+            duration_seconds=duration,
+            label=label,
+            channel_ids=channel_ids,
+        )
 
     async def handle_cancel_quick_timer(call: ServiceCall) -> None:
         engine = _get_engine(hass)
@@ -185,6 +212,7 @@ async def async_register_services(hass: HomeAssistant) -> None:
                     vol.Coerce(int), vol.Range(min=1, max=86400)
                 ),
                 vol.Optional("label", default=""): cv.string,
+                vol.Optional("channels"): [cv.string],
             }
         ),
     )

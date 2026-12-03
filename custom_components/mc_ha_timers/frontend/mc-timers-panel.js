@@ -142,7 +142,13 @@ class MCTimersPanel extends HTMLElement {
     this._activeTab = "alarms"; // alarms | timers | notifications | settings
     this._modal = null;
     this._toastTimer = null;
-    this._quickTimerLabel = "";
+    this._qtForm = {
+      label: "",
+      hours: 0,
+      minutes: 10,
+      seconds: 0,
+      channelIds: null, // null = follow active default channels until user customizes
+    };
     this._initialized = false;
   }
 
@@ -749,6 +755,36 @@ class MCTimersPanel extends HTMLElement {
           border-color: var(--primary-color);
           transform: translateY(-1px);
         }
+        .preset-btn.selected {
+          border-color: var(--primary-color, #03a9f4);
+          background: color-mix(in srgb, var(--primary-color, #03a9f4) 20%, transparent);
+          color: var(--primary-text-color);
+        }
+        .qt-channel-grid {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px;
+          margin-top: 6px;
+        }
+        .qt-channel-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          padding: 7px 11px;
+          border-radius: 999px;
+          border: 1px solid var(--divider-color, rgba(255,255,255,0.14));
+          background: var(--secondary-background-color, rgba(255,255,255,0.04));
+          color: var(--primary-text-color);
+          cursor: pointer;
+          font-size: 13px;
+          font-weight: 500;
+          user-select: none;
+          transition: all 0.15s;
+        }
+        .qt-channel-chip.selected {
+          background: color-mix(in srgb, var(--primary-color, #03a9f4) 18%, transparent);
+          border-color: var(--primary-color, #03a9f4);
+        }
         .timer-card {
           padding: 16px;
           border-bottom: 1px solid var(--divider-color, rgba(255,255,255,0.08));
@@ -1189,34 +1225,73 @@ class MCTimersPanel extends HTMLElement {
         }
 
         // Quick Timers
-        case "start-preset-timer": {
-          const secs = Number(el.dataset.seconds);
-          const labelInput = this.shadowRoot.getElementById("qt-label-input");
-          const label = labelInput ? labelInput.value.trim() : "";
-          await this._callWS(`${DOMAIN}/timer/start`, {
-            duration_seconds: secs,
-            label,
-          });
-          if (labelInput) labelInput.value = "";
-          this._quickTimerLabel = "";
-          this._showToast(`Started ${formatPresetLabel(secs)} timer`);
+        case "select-preset-timer": {
+          const secs = Math.max(1, Number(el.dataset.seconds) || 0);
+          this._qtForm.hours = Math.floor(secs / 3600);
+          this._qtForm.minutes = Math.floor((secs % 3600) / 60);
+          this._qtForm.seconds = secs % 60;
+          this._renderContent();
           break;
         }
 
-        case "start-custom-timer": {
-          const h = Number(this.shadowRoot.getElementById("qt-hours")?.value || 0);
-          const m = Number(this.shadowRoot.getElementById("qt-minutes")?.value || 0);
-          const s = Number(this.shadowRoot.getElementById("qt-seconds")?.value || 0);
-          const label = (this.shadowRoot.getElementById("qt-custom-label")?.value || "").trim();
+        case "toggle-qt-channel": {
+          const cid = el.dataset.channelId;
+          const channels = this._state?.channels || [];
+          const current = new Set(this._getSelectedQuickTimerChannels(channels));
+          if (current.has(cid)) {
+            current.delete(cid);
+          } else {
+            current.add(cid);
+          }
+          this._qtForm.channelIds = Array.from(current);
+          this._renderContent();
+          break;
+        }
+
+        case "qt-channels-all": {
+          const channels = this._state?.channels || [];
+          this._qtForm.channelIds = channels.map((c) => c.id);
+          this._renderContent();
+          break;
+        }
+
+        case "qt-channels-defaults": {
+          this._qtForm.channelIds = null;
+          this._renderContent();
+          break;
+        }
+
+        case "qt-channels-clear": {
+          this._qtForm.channelIds = [];
+          this._renderContent();
+          break;
+        }
+
+        case "start-quick-timer": {
+          const h = Math.max(0, Number(this.shadowRoot.getElementById("qt-hours")?.value || 0));
+          const m = Math.max(0, Number(this.shadowRoot.getElementById("qt-minutes")?.value || 0));
+          const s = Math.max(0, Number(this.shadowRoot.getElementById("qt-seconds")?.value || 0));
+          const rawLabel = (this.shadowRoot.getElementById("qt-label-input")?.value || "").trim();
+          const label = rawLabel ? toTitleCase(rawLabel) : "";
           const total = h * 3600 + m * 60 + s;
           if (total <= 0) {
-            this._showToast("Enter a duration greater than 0", true);
+            this._showToast("Select a preset or enter a duration greater than 0", true);
+            return;
+          }
+          const channels = this._state?.channels || [];
+          const selectedChannels = this._getSelectedQuickTimerChannels(channels);
+          if (channels.length > 0 && selectedChannels.length === 0) {
+            this._showToast("Select at least one notification channel", true);
             return;
           }
           await this._callWS(`${DOMAIN}/timer/start`, {
             duration_seconds: total,
             label,
+            channel_ids: channels.length > 0 ? selectedChannels : null,
           });
+          this._qtForm.label = "";
+          const labelInput = this.shadowRoot.getElementById("qt-label-input");
+          if (labelInput) labelInput.value = "";
           this._showToast(`Started ${formatPresetLabel(total)} timer`);
           break;
         }
@@ -1478,13 +1553,40 @@ class MCTimersPanel extends HTMLElement {
 
   _handleInputAction(action, el) {
     if (action === "qt-label") {
-      this._quickTimerLabel = el.value;
+      this._qtForm.label = el.value;
+    } else if (action === "qt-duration") {
+      const h = Math.max(0, Number(this.shadowRoot.getElementById("qt-hours")?.value || 0));
+      const m = Math.max(0, Number(this.shadowRoot.getElementById("qt-minutes")?.value || 0));
+      const s = Math.max(0, Number(this.shadowRoot.getElementById("qt-seconds")?.value || 0));
+      this._qtForm.hours = h;
+      this._qtForm.minutes = m;
+      this._qtForm.seconds = s;
+      const total = h * 3600 + m * 60 + s;
+      this.shadowRoot.querySelectorAll(".preset-btn").forEach((btn) => {
+        btn.classList.toggle("selected", Number(btn.dataset.seconds) === total);
+      });
+      const startLabel = this.shadowRoot.getElementById("qt-start-btn-label");
+      if (startLabel) {
+        startLabel.textContent = total > 0 ? `Start ${formatPresetLabel(total)} Timer` : "Start Timer";
+      }
     } else if (action === "shift-preview-update") {
       this._updateShiftPreview();
     } else if (action === "alarm-time-edited") {
       const enabledCb = this.shadowRoot.getElementById("alm-enabled");
       if (enabledCb) enabledCb.checked = true;
     }
+  }
+
+  _getSelectedQuickTimerChannels(channels) {
+    const validIds = new Set(channels.map((c) => c.id));
+    if (this._qtForm.channelIds !== null) {
+      return this._qtForm.channelIds.filter((id) => validIds.has(id));
+    }
+    const activeDefaults = channels.filter((c) => c.is_default && c.enabled).map((c) => c.id);
+    if (activeDefaults.length > 0) return activeDefaults;
+    const defaults = channels.filter((c) => c.is_default).map((c) => c.id);
+    if (defaults.length > 0) return defaults;
+    return channels.filter((c) => c.enabled).map((c) => c.id);
   }
 
   // ------------------------------------------------------------------
@@ -1629,7 +1731,7 @@ class MCTimersPanel extends HTMLElement {
     if (this._activeTab === "alarms") {
       html += this._renderAlarmsTab(sections, alarms, channels, timeFmt);
     } else if (this._activeTab === "timers") {
-      html += this._renderTimersTab(quick_timers, timeFmt);
+      html += this._renderTimersTab(quick_timers, channels, timeFmt);
     } else if (this._activeTab === "notifications") {
       html += this._renderNotificationsTab(channels);
     } else if (this._activeTab === "settings") {
@@ -1824,8 +1926,15 @@ class MCTimersPanel extends HTMLElement {
     return html;
   }
 
-  _renderTimersTab(quickTimers, timeFmt) {
+  _renderTimersTab(quickTimers, channels, timeFmt) {
     const presets = this._state?.quick_timer_presets || [60, 180, 300, 600, 900, 1200, 1800, 2700, 3600];
+    const selectedChannels = new Set(this._getSelectedQuickTimerChannels(channels));
+    const channelMap = new Map(channels.map((c) => [c.id, c]));
+
+    const formTotal =
+      (Number(this._qtForm.hours) || 0) * 3600 +
+      (Number(this._qtForm.minutes) || 0) * 60 +
+      (Number(this._qtForm.seconds) || 0);
 
     const sortedTimers = [...quickTimers].sort((a, b) => {
       if (a.paused !== b.paused) return a.paused ? 1 : -1;
@@ -1836,49 +1945,86 @@ class MCTimersPanel extends HTMLElement {
       <div class="timers-layout">
         <div class="card card-pad">
           <div class="card-title">
-            <span>Start Quick Timer</span>
+            <span>New Quick Timer</span>
             <ha-icon icon="mdi:timer-plus-outline" style="color:var(--primary-color)"></ha-icon>
           </div>
           <div class="field">
             <label>Optional Label</label>
-            <input type="text" id="qt-label-input" placeholder="e.g. Boil eggs, Rest meat, Brew tea"
-                   value="${escapeHtml(this._quickTimerLabel)}" data-input="qt-label">
-          </div>
-          <div class="preset-grid">
-            ${presets
-              .map(
-                (sec) => `
-              <button class="preset-btn" data-action="start-preset-timer" data-seconds="${sec}">
-                ${escapeHtml(formatPresetLabel(sec))}
-              </button>
-            `
-              )
-              .join("")}
+            <input type="text" id="qt-label-input" placeholder="e.g. Boil Eggs, Rest Meat, Brew Tea"
+                   value="${escapeHtml(this._qtForm.label)}" data-input="qt-label">
           </div>
 
-          <hr style="border:none;border-top:1px solid var(--divider-color,rgba(255,255,255,0.08));margin:20px 0">
-          <div class="card-title" style="font-size:15px">Custom Duration</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px">
+          <div class="field" style="margin-top:14px">
+            <label>Quick Presets (tap to select duration)</label>
+            <div class="preset-grid" style="margin-top:6px">
+              ${presets
+                .map(
+                  (sec) => `
+                <button type="button" class="preset-btn ${formTotal === sec ? "selected" : ""}"
+                        data-action="select-preset-timer" data-seconds="${sec}">
+                  ${escapeHtml(formatPresetLabel(sec))}
+                </button>
+              `
+                )
+                .join("")}
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:16px">
             <div class="field">
               <label>Hours</label>
-              <input type="number" id="qt-hours" min="0" max="23" value="0">
+              <input type="number" id="qt-hours" min="0" max="23"
+                     value="${Number(this._qtForm.hours) || 0}" data-input="qt-duration">
             </div>
             <div class="field">
               <label>Minutes</label>
-              <input type="number" id="qt-minutes" min="0" max="59" value="10">
+              <input type="number" id="qt-minutes" min="0" max="59"
+                     value="${Number(this._qtForm.minutes) || 0}" data-input="qt-duration">
             </div>
             <div class="field">
               <label>Seconds</label>
-              <input type="number" id="qt-seconds" min="0" max="59" value="0">
+              <input type="number" id="qt-seconds" min="0" max="59"
+                     value="${Number(this._qtForm.seconds) || 0}" data-input="qt-duration">
             </div>
           </div>
-          <div class="field" style="margin-bottom:12px">
-            <label>Label</label>
-            <input type="text" id="qt-custom-label" placeholder="Custom timer label">
-          </div>
-          <button class="btn primary" style="width:100%" data-action="start-custom-timer">
-            <ha-icon icon="mdi:play" style="--mdc-icon-size:18px"></ha-icon>
-            Start Timer
+
+          ${
+            channels.length > 0
+              ? `
+                <div class="field" style="margin-top:16px">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                    <label style="margin:0">Alert Channels (${selectedChannels.size} selected)</label>
+                    <div style="display:flex;gap:6px">
+                      <button type="button" class="btn sm" data-action="qt-channels-all">All</button>
+                      <button type="button" class="btn sm" data-action="qt-channels-defaults">Defaults</button>
+                      <button type="button" class="btn sm" data-action="qt-channels-clear">Clear</button>
+                    </div>
+                  </div>
+                  <div class="qt-channel-grid">
+                    ${channels
+                      .map((c) => {
+                        const isSel = selectedChannels.has(c.id);
+                        return `
+                        <button type="button" class="qt-channel-chip ${isSel ? "selected" : ""}"
+                                data-action="toggle-qt-channel" data-channel-id="${escapeHtml(c.id)}">
+                          <ha-icon icon="${escapeHtml(c.icon || "mdi:bell-ring")}" style="--mdc-icon-size:16px"></ha-icon>
+                          <span>${escapeHtml(c.name)}</span>
+                          ${!c.enabled ? `<span class="badge" style="font-size:10px;padding:0 5px">Off</span>` : ""}
+                          <ha-icon icon="${isSel ? "mdi:check-circle" : "mdi:circle-outline"}" style="--mdc-icon-size:16px"></ha-icon>
+                        </button>
+                      `;
+                      })
+                      .join("")}
+                  </div>
+                </div>
+              `
+              : `<div class="help-text" style="margin-top:14px">No notification channels configured yet — configure them under the <b>Notifications</b> tab.</div>`
+          }
+
+          <button class="btn primary" style="width:100%;margin-top:18px;padding:11px 16px;font-size:15px"
+                  data-action="start-quick-timer">
+            <ha-icon icon="mdi:play" style="--mdc-icon-size:20px"></ha-icon>
+            <span id="qt-start-btn-label">${formTotal > 0 ? `Start ${escapeHtml(formatPresetLabel(formTotal))} Timer` : "Start Timer"}</span>
           </button>
         </div>
 
@@ -1893,7 +2039,7 @@ class MCTimersPanel extends HTMLElement {
               ? `<div class="empty-state">
                    <ha-icon icon="mdi:timer-outline" style="--mdc-icon-size:44px;opacity:0.5"></ha-icon>
                    <h3>No running timers</h3>
-                   <p>Tap any preset on the left to start a countdown immediately.</p>
+                   <p>Pick a duration and notification channels on the left, then click <b>Start Timer</b>.</p>
                  </div>`
               : sortedTimers
                   .map((qt) => {
@@ -1901,6 +2047,9 @@ class MCTimersPanel extends HTMLElement {
                       ? qt.remaining_seconds
                       : Math.max(0, Math.round((new Date(qt.finishes_at).getTime() - Date.now()) / 1000));
                     const pct = Math.max(0, Math.min(100, (remaining / Math.max(1, qt.duration_seconds)) * 100));
+                    const timerChannelNames = Array.isArray(qt.channel_ids) && qt.channel_ids.length > 0
+                      ? qt.channel_ids.map((cid) => channelMap.get(cid)?.name).filter(Boolean)
+                      : [];
                     return `
                     <div class="timer-card">
                       <div class="timer-top">
@@ -1913,6 +2062,15 @@ class MCTimersPanel extends HTMLElement {
                                 : `Finishes at ${escapeHtml(formatIsoClock(qt.finishes_at, timeFmt))}`
                             }
                           </div>
+                          ${
+                            timerChannelNames.length > 0
+                              ? `<div class="alarm-badges" style="margin-top:5px">
+                                   ${timerChannelNames
+                                     .map((cn) => `<span class="badge repeat">${escapeHtml(cn)}</span>`)
+                                     .join("")}
+                                 </div>`
+                              : ""
+                          }
                         </div>
                         <div class="timer-countdown"
                              ${!qt.paused ? `data-countdown-until="${escapeHtml(qt.finishes_at)}" data-duration="${qt.duration_seconds}" data-timer-id="${escapeHtml(qt.id)}"` : ""}>

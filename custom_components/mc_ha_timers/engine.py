@@ -43,6 +43,7 @@ from .models import (
     format_duration_short,
     format_time_display,
     new_id,
+    to_title_case,
 )
 from .storage import TimersStorage
 
@@ -323,12 +324,12 @@ class TimersEngine:
         secs = max(1, int(duration_seconds))
         now_utc = dt_util.utcnow()
         finishes_utc = now_utc + timedelta(seconds=secs)
-        clean_label = label.strip() or f"{format_duration_short(secs)} Timer"
+        clean_label = to_title_case(label) or f"{format_duration_short(secs)} Timer"
 
-        resolved_channels = (
+        resolved_channels: list[str] | None = (
             [c for c in channel_ids if c in self.storage.channels]
             if channel_ids is not None
-            else self.storage.get_default_channel_ids()
+            else None
         )
 
         qt = QuickTimer(
@@ -439,8 +440,11 @@ class TimersEngine:
         self.notify_update()
 
         now_local = dt_util.now()
+        explicit = qt.channel_ids is not None
         channel_ids = (
-            qt.channel_ids if qt.channel_ids else self.storage.get_default_channel_ids()
+            qt.channel_ids
+            if qt.channel_ids is not None
+            else self.storage.get_default_channel_ids()
         )
         await self._async_fire_alert(
             source_kind="timer",
@@ -452,6 +456,7 @@ class TimersEngine:
             channel_ids=channel_ids,
             custom_message="",
             snooze_minutes=self.storage.resolve_snooze_minutes(None),
+            ignore_disabled=explicit,
         )
 
     # ------------------------------------------------------------------

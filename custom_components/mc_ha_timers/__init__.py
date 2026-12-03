@@ -36,7 +36,7 @@ from .websocket_api import async_register_websocket_commands
 
 _LOGGER = logging.getLogger(__name__)
 
-PANEL_VERSION = "1.0.3"
+PANEL_VERSION = "1.1.0"
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:

@@ -504,9 +504,10 @@ async def test_quick_timers_and_entities_and_services(fake_hass) -> None:
     assert alm_sw.is_on is True
 
     # Start a 10-minute quick timer -> becomes earliest global alarm (10:10 AM)!
-    qt = await engine.async_start_quick_timer(600, label="Boil eggs")
-    assert next_sensor.native_value == "Boil eggs (10:10 AM)"
-    assert qt_sensor.native_value == "Boil eggs (10:10 AM)"
+    qt = await engine.async_start_quick_timer(600, label="boil eggs")
+    assert qt.label == "Boil Eggs"
+    assert next_sensor.native_value == "Boil Eggs (10:10 AM)"
+    assert qt_sensor.native_value == "Boil Eggs (10:10 AM)"
     assert count_sensor.native_value == 2
 
     # Pause, adjust +60s, resume, cancel
@@ -542,6 +543,53 @@ async def test_quick_timers_and_entities_and_services(fake_hass) -> None:
         {"section": "Sunday Lunch", "target_time": "12:00"},
     )
     assert engine.storage.alarms[alm.id].time == "12:00"
+    await engine.async_stop()
+
+
+async def test_quick_timer_explicit_channel_selection(fake_hass) -> None:
+    """Quick timer alerts only the channels explicitly selected, even if globally toggled off."""
+    fake_hass.states.async_set("notify.kitchen_echo_announce", "unknown")
+    fake_hass.services.async_register("notify", "mobile_app_phone_1", lambda c: None)
+    fake_hass.services.async_register("notify", "mobile_app_phone_2", lambda c: None)
+
+    engine = await _make_engine(fake_hass)
+    ch_alexa = await engine.storage.async_create_channel(
+        name="Alexa Announce",
+        channel_type=CHANNEL_TYPE_NOTIFY_ENTITY,
+        enabled=True,
+        is_default=True,
+        config={"entity_ids": ["notify.kitchen_echo_announce"]},
+    )
+    ch_phone1 = await engine.storage.async_create_channel(
+        name="Phone 1",
+        channel_type=CHANNEL_TYPE_MOBILE_APP,
+        enabled=True,
+        is_default=True,
+        config={"service": "mobile_app_phone_1", "repeating": False},
+    )
+    ch_phone2 = await engine.storage.async_create_channel(
+        name="Phone 2",
+        channel_type=CHANNEL_TYPE_MOBILE_APP,
+        enabled=False,
+        is_default=False,
+        config={"service": "mobile_app_phone_2", "repeating": False},
+    )
+
+    # Explicitly select ONLY Alexa Announce and Phone 2 (not Phone 1)
+    qt = await engine.async_start_quick_timer(
+        120,
+        label="brew tea",
+        channel_ids=[ch_alexa.id, ch_phone2.id],
+    )
+    assert qt.label == "Brew Tea"
+    assert qt.channel_ids == [ch_alexa.id, ch_phone2.id]
+
+    await engine._async_fire_quick_timer(qt.id)
+    called_services = [(c["domain"], c["service"]) for c in fake_hass.services.calls]
+    assert ("notify", "send_message") in called_services
+    assert ("notify", "mobile_app_phone_2") in called_services
+    assert ("notify", "mobile_app_phone_1") not in called_services
+    _ = ch_phone1
     await engine.async_stop()
 
 
