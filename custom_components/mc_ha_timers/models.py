@@ -190,7 +190,7 @@ class NotificationChannel:
 
 @dataclass
 class Section:
-    """A logical group of alarms (e.g. 'Sunday Lunch', 'Weekday Morning')."""
+    """A logical group of alarms (e.g. 'Morning Routine', 'Workday')."""
 
     id: str
     name: str

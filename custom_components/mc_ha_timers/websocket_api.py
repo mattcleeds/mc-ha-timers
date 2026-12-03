@@ -60,7 +60,6 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
         ws_ringing_snooze,
         ws_snooze_cancel,
         ws_settings_update,
-        ws_import_legacy_sunday_lunch,
         ws_import_input_datetimes,
     ]
     for cmd in commands:
@@ -181,11 +180,6 @@ def ws_discover_targets(
         key=lambda x: x["name"].lower(),
     )
 
-    has_legacy_sunday_lunch = any(
-        hass.states.get(f"input_datetime.{slug}") is not None
-        for slug in ("switch_oven_on", "meat_in", "gravy_and_serve")
-    )
-
     connection.send_result(
         msg["id"],
         {
@@ -195,7 +189,6 @@ def ws_discover_targets(
             "tts_entities": tts_entities,
             "media_players": media_players,
             "input_datetimes": input_datetimes,
-            "has_legacy_sunday_lunch": has_legacy_sunday_lunch,
         },
     )
 
@@ -1018,25 +1011,6 @@ async def ws_settings_update(
     settings = await engine.storage.async_update_settings(**updates)
     engine.notify_update()
     connection.send_result(msg["id"], settings)
-
-
-@websocket_api.websocket_command(
-    {vol.Required("type"): f"{DOMAIN}/import/legacy_sunday_lunch"}
-)
-@websocket_api.async_response
-async def ws_import_legacy_sunday_lunch(
-    hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
-    msg: dict[str, Any],
-) -> None:
-    """One-click migration of existing Sunday Lunch helpers & notification channels."""
-    engine = _get_engine(hass)
-    if not engine:
-        connection.send_error(msg["id"], "not_ready", "Engine not loaded")
-        return
-    result = await engine.storage.async_import_legacy_sunday_lunch()
-    engine.notify_update(sections_changed=True, switches_changed=True)
-    connection.send_result(msg["id"], result)
 
 
 @websocket_api.websocket_command(

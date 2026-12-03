@@ -97,8 +97,8 @@
     <button id="btn-theme">Light / Dark</button>
     <button id="btn-viewport">Mobile / Desktop</button>
     <button id="btn-ring" class="accent">Simulate Ringing</button>
-    <button id="btn-empty">Reset Empty (Test Importer)</button>
-    <button id="btn-seed">Load Sunday Lunch Sample</button>
+    <button id="btn-empty">Reset Empty</button>
+    <button id="btn-seed">Load Sample Data</button>
   </div>
 
   <script type="module">
@@ -274,7 +274,7 @@
       timerHandles.set(qt.id, handle);
     }
 
-    function seedSundayLunch() {
+    function seedSampleData() {
       store.sections = [];
       store.alarms = [];
       store.channels = [
@@ -303,7 +303,7 @@
           is_default: true,
           show_quick_toggle: true,
           icon: "mdi:cellphone-sound",
-          config: { service: "mobile_app_phone_1", title_template: "🍳 {section}", message_template: "{name}", repeating: true, repeat_count: 20, repeat_interval: 5, android_alarm_stream: true, include_snooze: true },
+          config: { service: "mobile_app_phone_1", title_template: "⏰ {section}", message_template: "{name}", repeating: true, repeat_count: 20, repeat_interval: 5, android_alarm_stream: true, include_snooze: true },
         },
         {
           id: uid("ch"),
@@ -313,51 +313,33 @@
           is_default: true,
           show_quick_toggle: true,
           icon: "mdi:cellphone-sound",
-          config: { service: "mobile_app_phone_2", title_template: "🍳 {section}", message_template: "{name}", repeating: true, repeat_count: 20, repeat_interval: 5, android_alarm_stream: true, include_snooze: true },
+          config: { service: "mobile_app_phone_2", title_template: "⏰ {section}", message_template: "{name}", repeating: true, repeat_count: 20, repeat_interval: 5, android_alarm_stream: true, include_snooze: true },
         },
       ];
 
-      const secMain = { id: uid("sec"), name: "Sunday Lunch", icon: "mdi:silverware-fork-knife", color: "#f59e0b", sort_order: 0, channel_ids: [], anchor_alarm_id: null, notes: "Main roast schedule" };
-      const secExtra = { id: uid("sec"), name: "Extra Sunday Lunch", icon: "mdi:pot-steam", color: "#ef4444", sort_order: 1, channel_ids: [], anchor_alarm_id: null, notes: "Air fryer chicken & stuffing" };
-      const secWeek = { id: uid("sec"), name: "Weekday Routines", icon: "mdi:weather-sunset-up", color: "#3b82f6", sort_order: 2, channel_ids: [], anchor_alarm_id: null, notes: "Example non-cooking section" };
-      store.sections.push(secMain, secExtra, secWeek);
+      const secMorning = { id: uid("sec"), name: "Morning Routine", icon: "mdi:weather-sunset-up", color: "#f59e0b", sort_order: 0, sort_by: "time_asc", channel_ids: [], anchor_alarm_id: null, notes: "Weekday start schedule" };
+      const secEvening = { id: uid("sec"), name: "Evening Chores", icon: "mdi:calendar-clock", color: "#3b82f6", sort_order: 1, sort_by: "time_asc", channel_ids: [], anchor_alarm_id: null, notes: "Household reminders" };
+      const secHealth = { id: uid("sec"), name: "Medication & Health", icon: "mdi:pill", color: "#10b981", sort_order: 2, sort_by: "time_asc", channel_ids: [], anchor_alarm_id: null, notes: "Daily wellness" };
+      store.sections.push(secMorning, secEvening, secHealth);
 
-      const mainAlarms = [
-        ["11:00", "Switch Oven On and Prepare Meat", true],
-        ["11:20", "Meat In", true],
-        ["12:00", "Prep Veg & Potatoes", true],
-        ["12:25", "Top Oven Full + Tray In", true],
-        ["12:35", "Roast Potatoes In", true],
-        ["12:55", "Meat Out / Veg On / Oven 200 / Yorks Out", true],
-        ["13:05", "Yorks In / Turn Roasts / Stuffing", true],
-        ["13:20", "Bread Sauce / Kettle / Carve", true],
-        ["13:30", "Gravy and Serve", true],
+      const morningAlarms = [
+        ["07:00", "Wake Up", true, [0, 1, 2, 3, 4]],
+        ["07:20", "Coffee & Breakfast", true, [0, 1, 2, 3, 4]],
+        ["07:50", "Pack Bags", true, [0, 1, 2, 3, 4]],
+        ["08:15", "Leave House", true, [0, 1, 2, 3, 4]],
       ];
-      for (const [t, name, enabled] of mainAlarms) {
-        const a = { id: uid("alm"), section_id: secMain.id, name, time: t, enabled, days: [], channel_ids: null, custom_message: "", snooze_minutes: null, expose_entity: name === "Gravy and Serve", notes: "" };
+      for (const [t, name, enabled, days] of morningAlarms) {
+        const a = { id: uid("alm"), section_id: secMorning.id, name, time: t, enabled, days, channel_ids: null, custom_message: "", snooze_minutes: null, expose_entity: name === "Leave House", notes: "" };
         store.alarms.push(a);
-        if (name === "Gravy and Serve") secMain.anchor_alarm_id = a.id;
-      }
-
-      const extraAlarms = [
-        ["12:05", "Air Fryer On at 180", false],
-        ["12:10", "Chicken In Air Fryer", false],
-        ["12:15", "Kettle On (Potatoes)", false],
-        ["12:20", "Start Cooking Potatoes", false],
-        ["12:40", "Air Fryer Turn Chicken", false],
-        ["13:00", "Other Yorks In", false],
-        ["13:10", "Air Fryer Chicken Out", false],
-        ["12:30", "Kettle On For Stuffing", false],
-        ["12:35", "Prepare Stuffing", false],
-        ["13:05", "Separate Stuffing In", false],
-      ];
-      for (const [t, name, enabled] of extraAlarms) {
-        store.alarms.push({ id: uid("alm"), section_id: secExtra.id, name, time: t, enabled, days: [], channel_ids: null, custom_message: "", snooze_minutes: null, expose_entity: false, notes: "" });
+        if (name === "Leave House") secMorning.anchor_alarm_id = a.id;
       }
 
       store.alarms.push(
-        { id: uid("alm"), section_id: secWeek.id, name: "Put Bins Out", time: "20:00", enabled: true, days: [2], channel_ids: null, custom_message: "", snooze_minutes: null, expose_entity: false, notes: "Wednesday evening" },
-        { id: uid("alm"), section_id: secWeek.id, name: "School Run", time: "08:15", enabled: true, days: [0, 1, 2, 3, 4], channel_ids: null, custom_message: "", snooze_minutes: null, expose_entity: false, notes: "" }
+        { id: uid("alm"), section_id: secEvening.id, name: "Start Dishwasher", time: "20:30", enabled: true, days: [0, 1, 2, 3, 4, 5, 6], channel_ids: null, custom_message: "", snooze_minutes: null, expose_entity: false, notes: "" },
+        { id: uid("alm"), section_id: secEvening.id, name: "Put Bins Out", time: "20:00", enabled: true, days: [2], channel_ids: null, custom_message: "", snooze_minutes: null, expose_entity: false, notes: "Wednesday evening" },
+        { id: uid("alm"), section_id: secEvening.id, name: "Lock Doors Check", time: "22:15", enabled: false, days: [], channel_ids: null, custom_message: "", snooze_minutes: null, expose_entity: false, notes: "" },
+        { id: uid("alm"), section_id: secHealth.id, name: "Morning Vitamins", time: "08:00", enabled: true, days: [0, 1, 2, 3, 4, 5, 6], channel_ids: null, custom_message: "", snooze_minutes: null, expose_entity: false, notes: "" },
+        { id: uid("alm"), section_id: secHealth.id, name: "Evening Stretch", time: "21:00", enabled: false, days: [0, 1, 2, 3, 4], channel_ids: null, custom_message: "", snooze_minutes: null, expose_entity: false, notes: "" }
       );
       broadcast();
     }
@@ -395,11 +377,10 @@
                   { entity_id: "media_player.living_room", name: "Living Room Speaker" },
                 ],
                 input_datetimes: [
-                  { entity_id: "input_datetime.switch_oven_on", name: "Switch Oven On", state: "11:00:00", has_matching_boolean: true },
-                  { entity_id: "input_datetime.meat_in", name: "Meat In", state: "11:20:00", has_matching_boolean: true },
-                  { entity_id: "input_datetime.gravy_and_serve", name: "Gravy and Serve", state: "13:30:00", has_matching_boolean: true },
+                  { entity_id: "input_datetime.morning_wake_up", name: "Morning Wake Up", state: "07:00:00", has_matching_boolean: true },
+                  { entity_id: "input_datetime.leave_house", name: "Leave House", state: "08:15:00", has_matching_boolean: true },
+                  { entity_id: "input_datetime.evening_reminder", name: "Evening Reminder", state: "20:00:00", has_matching_boolean: true },
                 ],
-                has_legacy_sunday_lunch: true,
               };
             case "section/create": {
               const sec = { id: uid("sec"), name: toTitleCase(msg.name), icon: msg.icon || "mdi:alarm", color: msg.color || "", sort_order: store.sections.length, sort_by: msg.sort_by || "time_asc", channel_ids: msg.channel_ids || [], anchor_alarm_id: null, notes: msg.notes || "" };
@@ -611,13 +592,9 @@
               broadcast();
               return store.settings;
             }
-            case "import/legacy_sunday_lunch": {
-              seedSundayLunch();
-              return { imported_alarms: 19, imported_sections: ["Sunday Lunch", "Extra Sunday Lunch"], imported_channels: ["Alexa Announce", "Phone 1", "Phone 2"] };
-            }
             case "import/input_datetimes": {
               for (const eid of msg.entity_ids || []) {
-                store.alarms.push({ id: uid("alm"), section_id: msg.section_id, name: eid.replace("input_datetime.", "").replace(/_/g, " "), time: "12:00", enabled: true, days: [], channel_ids: null, custom_message: "", snooze_minutes: null, expose_entity: false, notes: "" });
+                store.alarms.push({ id: uid("alm"), section_id: msg.section_id, name: toTitleCase(eid.replace("input_datetime.", "").replace(/_/g, " ")), time: "08:00", enabled: true, days: [], channel_ids: null, custom_message: "", snooze_minutes: null, expose_entity: false, notes: "" });
               }
               broadcast();
               return { imported_count: (msg.entity_ids || []).length };
@@ -630,7 +607,7 @@
     };
 
     // Seed initial sample data and mount the real panel component
-    seedSundayLunch();
+    seedSampleData();
     await import("../custom_components/mc_ha_timers/frontend/mc-timers-panel.js");
     const panel = document.getElementById("panel");
     panel.panel = { config: { domain: DOMAIN, version: "preview" } };
@@ -647,7 +624,7 @@
       panel.narrow = isMobile;
     });
     document.getElementById("btn-ring").addEventListener("click", () => {
-      triggerRinging("Meat Out / Veg On / Oven 200 / Yorks Out", "Sunday Lunch", store.settings.default_snooze_minutes);
+      triggerRinging("Leave House", "Morning Routine", store.settings.default_snooze_minutes);
     });
     document.getElementById("btn-empty").addEventListener("click", () => {
       store.sections = [];
@@ -659,7 +636,7 @@
       broadcast();
     });
     document.getElementById("btn-seed").addEventListener("click", () => {
-      seedSundayLunch();
+      seedSampleData();
     });
   </script>
 </body>

@@ -27,7 +27,6 @@ from .const import (
     EVENT_ALARM_STOPPED,
     EVENT_ALARM_TRIGGERED,
     EXCLUDED_NOTIFY_ENTITIES,
-    LEGACY_ACTION_STOP,
     SIGNAL_SECTIONS_UPDATED,
     SIGNAL_STATE_UPDATED,
     SIGNAL_SWITCHES_UPDATED,
@@ -261,7 +260,7 @@ class TimersEngine:
 
         disarmed_any = False
         for alarm in due_alarms:
-            # One-shot alarms auto-disarm on trigger (matching existing Sunday Lunch behavior)
+            # One-shot alarms auto-disarm on trigger
             if not alarm.days:
                 alarm.enabled = False
                 disarmed_any = True
@@ -933,8 +932,6 @@ class TimersEngine:
         elif action.startswith(ACTION_PREFIX_SNOOZE):
             ring_id = action[len(ACTION_PREFIX_SNOOZE) :]
             await self.async_snooze_ringing(ring_id)
-        elif action == LEGACY_ACTION_STOP:
-            await self.async_stop_ringing(None)
 
     async def _async_on_mobile_cleared(self, event: Event) -> None:
         """Stop a ringing alarm when its notification is swiped away / dismissed on Android or Wear OS."""
