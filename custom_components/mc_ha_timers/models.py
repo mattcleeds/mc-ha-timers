@@ -298,7 +298,7 @@ class QuickTimer:
     remaining_seconds: int
     finishes_at: str | None = None
     paused: bool = False
-    channel_ids: list[str] = field(default_factory=list)
+    channel_ids: list[str] | None = None
     created_at: str = ""
 
     def to_dict(self) -> dict[str, Any]:
@@ -308,6 +308,7 @@ class QuickTimer:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> QuickTimer:
         """Deserialize from dict."""
+        raw_channels = data.get("channel_ids")
         return cls(
             id=str(data["id"]),
             label=str(data.get("label", "Quick Timer")),
@@ -315,7 +316,11 @@ class QuickTimer:
             remaining_seconds=max(0, int(data.get("remaining_seconds", data["duration_seconds"]))),
             finishes_at=str(data["finishes_at"]) if data.get("finishes_at") else None,
             paused=bool(data.get("paused", False)),
-            channel_ids=[str(c) for c in data.get("channel_ids", [])],
+            channel_ids=(
+                [str(c) for c in raw_channels]
+                if isinstance(raw_channels, list) and len(raw_channels) > 0
+                else None
+            ),
             created_at=str(data.get("created_at", "")),
         )
 

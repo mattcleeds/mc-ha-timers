@@ -106,11 +106,19 @@ start_quick_timer:
           unit_of_measurement: s
     label:
       name: Label
-      description: Optional label for the timer (e.g. "Rest chicken").
+      description: Optional label for the timer (e.g. "Rest Chicken").
       required: false
-      example: Rest chicken
+      example: Rest Chicken
       selector:
         text:
+    channels:
+      name: Notification channels
+      description: Optional list of notification channel names or IDs to alert when the timer finishes.
+      required: false
+      example:
+        - Alexa Announce
+      selector:
+        object:
 
 cancel_quick_timer:
   name: Cancel quick timer

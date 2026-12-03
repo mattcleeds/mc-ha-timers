@@ -133,7 +133,7 @@ async def test_websocket_registration_and_crud(fake_hass) -> None:
     )
     assert ch["name"] == "Primary Phone"
 
-    # Start quick timer via WS
+    # Start quick timer via WS with explicit channel_ids
     qt = await _call_ws(
         ws_timer_start,
         fake_hass,
@@ -142,10 +142,12 @@ async def test_websocket_registration_and_crud(fake_hass) -> None:
             "id": 7,
             "type": f"{DOMAIN}/timer/start",
             "duration_seconds": 300,
-            "label": "Rest beef",
+            "label": "rest beef",
+            "channel_ids": [ch["id"]],
         },
     )
-    assert qt["label"] == "Rest beef"
+    assert qt["label"] == "Rest Beef"
+    assert qt["channel_ids"] == [ch["id"]]
 
     # Update settings via WS
     updated_settings = await _call_ws(

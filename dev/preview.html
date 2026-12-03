@@ -529,7 +529,8 @@
             case "timer/start": {
               const secs = Math.max(1, Number(msg.duration_seconds));
               const finishes = new Date(Date.now() + secs * 1000).toISOString();
-              const qt = { id: uid("qt"), label: msg.label || `${Math.round(secs / 60) || secs + "s"} Timer`, duration_seconds: secs, remaining_seconds: secs, finishes_at: finishes, paused: false, channel_ids: [] };
+              const label = msg.label ? toTitleCase(msg.label) : `${Math.round(secs / 60) || secs + "s"} Timer`;
+              const qt = { id: uid("qt"), label, duration_seconds: secs, remaining_seconds: secs, finishes_at: finishes, paused: false, channel_ids: Array.isArray(msg.channel_ids) ? msg.channel_ids : null };
               store.quick_timers.push(qt);
               scheduleQuickTimer(qt);
               broadcast();
