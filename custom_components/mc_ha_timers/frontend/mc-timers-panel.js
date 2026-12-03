@@ -2258,7 +2258,7 @@ visibility:
           <div style="display:flex;flex-direction:column;gap:10px">
             <div style="font-size:15px;font-weight:600">${escapeHtml(appName)}</div>
             <div class="help-text">
-              Version <code>v${escapeHtml(version)}</code> (synced from <code>manifest.json</code>)
+              Version <code>v${escapeHtml(version)}</code>
             </div>
             <div class="alarm-badges">
               <span class="badge">${secCount} ${secCount === 1 ? "Section" : "Sections"}</span>
