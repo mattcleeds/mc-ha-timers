@@ -2173,6 +2173,14 @@ class MCTimersPanel extends HTMLElement {
     const presetsCsv = (this._state?.quick_timer_presets || [])
       .map((s) => Math.round(s / 60))
       .join(", ");
+    const about = this._state?.about || this._panel?.config || {};
+    const appName = about.name || "MC Timers & Alarms";
+    const version = about.version || "unknown";
+    const docUrl = about.documentation || "";
+    const issueUrl = about.issue_tracker || "";
+    const secCount = (this._state?.sections || []).length;
+    const almCount = (this._state?.alarms || []).length;
+    const chCount = (this._state?.channels || []).length;
 
     return `
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:18px;align-items:start">
@@ -2240,6 +2248,46 @@ visibility:
           - "None"
           - unknown
           - unavailable</div>
+        </div>
+
+        <div class="card card-pad">
+          <div class="card-title">
+            <span>About</span>
+            <span class="badge repeat" style="font-size:12px;padding:3px 9px">v${escapeHtml(version)}</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <div style="font-size:15px;font-weight:600">${escapeHtml(appName)}</div>
+            <div class="help-text">
+              Version <code>v${escapeHtml(version)}</code> (synced from <code>manifest.json</code>)
+            </div>
+            <div class="alarm-badges">
+              <span class="badge">${secCount} ${secCount === 1 ? "Section" : "Sections"}</span>
+              <span class="badge">${almCount} ${almCount === 1 ? "Alarm" : "Alarms"}</span>
+              <span class="badge">${chCount} ${chCount === 1 ? "Channel" : "Channels"}</span>
+            </div>
+            ${
+              docUrl || issueUrl
+                ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+                     ${
+                       docUrl
+                         ? `<a class="btn sm" style="text-decoration:none" href="${escapeHtml(docUrl)}" target="_blank" rel="noopener noreferrer">
+                              <ha-icon icon="mdi:book-open-variant" style="--mdc-icon-size:15px"></ha-icon>
+                              Documentation
+                            </a>`
+                         : ""
+                     }
+                     ${
+                       issueUrl
+                         ? `<a class="btn sm" style="text-decoration:none" href="${escapeHtml(issueUrl)}" target="_blank" rel="noopener noreferrer">
+                              <ha-icon icon="mdi:bug-outline" style="--mdc-icon-size:15px"></ha-icon>
+                              Report an Issue
+                            </a>`
+                         : ""
+                     }
+                   </div>`
+                : ""
+            }
+          </div>
         </div>
       </div>
     `;

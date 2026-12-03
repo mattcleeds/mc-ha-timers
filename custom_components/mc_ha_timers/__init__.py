@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from pathlib import Path
+from typing import Any
 
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
@@ -36,7 +38,26 @@ from .websocket_api import async_register_websocket_commands
 
 _LOGGER = logging.getLogger(__name__)
 
-PANEL_VERSION = "1.1.1"
+
+def _read_manifest() -> dict[str, Any]:
+    """Read integration metadata from manifest.json (run in executor)."""
+    manifest_path = Path(__file__).parent / "manifest.json"
+    try:
+        return dict(json.loads(manifest_path.read_text(encoding="utf-8")))
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.warning("Could not read manifest.json: %s", err)
+        return {}
+
+
+async def _async_get_manifest(hass: HomeAssistant) -> dict[str, Any]:
+    """Return cached manifest.json metadata without blocking the event loop."""
+    domain_data = hass.data.setdefault(DOMAIN, {})
+    cached = domain_data.get("manifest")
+    if isinstance(cached, dict) and cached:
+        return cached
+    data = await hass.async_add_executor_job(_read_manifest)
+    domain_data["manifest"] = data
+    return data
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -80,7 +101,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             ),
         )
 
-    engine = TimersEngine(hass, storage)
+    manifest = await _async_get_manifest(hass)
+    version = str(manifest.get("version", "0.0.0"))
+    about_info = {
+        "name": str(manifest.get("name", "MC Timers & Alarms")),
+        "version": version,
+        "documentation": str(manifest.get("documentation", "")),
+        "issue_tracker": str(manifest.get("issue_tracker", "")),
+    }
+
+    engine = TimersEngine(hass, storage, about_info=about_info)
     await engine.async_start()
 
     entry.runtime_data = engine
@@ -99,14 +129,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         webcomponent_name=FRONTEND_WEBCOMPONENT_NAME,
         sidebar_title=sidebar_title,
         sidebar_icon=sidebar_icon,
-        module_url=f"{FRONTEND_STATIC_URL}/{FRONTEND_PANEL_FILENAME}?v={PANEL_VERSION}",
+        module_url=f"{FRONTEND_STATIC_URL}/{FRONTEND_PANEL_FILENAME}?v={version}",
         require_admin=require_admin,
-        config={"domain": DOMAIN, "version": PANEL_VERSION},
+        config={"domain": DOMAIN, **about_info},
     )
 
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
-    _LOGGER.info("MC Timers & Alarms ready (sidebar: %s)", sidebar_title)
+    _LOGGER.info("MC Timers & Alarms v%s ready (sidebar: %s)", version, sidebar_title)
     return True
 
 

@@ -88,9 +88,23 @@ def _normalize_mobile_service(service_name: str) -> str:
 class TimersEngine:
     """Core runtime engine coordinating alarms, timers, ringing, and notifications."""
 
-    def __init__(self, hass: HomeAssistant, storage: TimersStorage) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        storage: TimersStorage,
+        about_info: dict[str, Any] | None = None,
+    ) -> None:
         self.hass = hass
         self.storage = storage
+        self.about_info: dict[str, Any] = dict(
+            about_info
+            or {
+                "name": "MC Timers & Alarms",
+                "version": "unknown",
+                "documentation": "",
+                "issue_tracker": "",
+            }
+        )
 
         self.ringing_alarms: dict[str, RingingAlarm] = {}
         self._ring_tasks: dict[str, asyncio.Task[None]] = {}
@@ -229,6 +243,7 @@ class TimersEngine:
         data = self.storage.serialize_full_state(ringing)
         data["next_alarm"] = self.get_next_alarm_info()
         data["next_quick_timer"] = self.get_next_quick_timer_info()
+        data["about"] = dict(self.about_info)
         return data
 
     # ------------------------------------------------------------------

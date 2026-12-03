@@ -233,11 +233,33 @@
       return candidates[0] || null;
     }
 
+    let manifestAbout = {
+      name: "MC Timers & Alarms",
+      version: "preview",
+      documentation: "https://github.com/mattcleeds/mc-ha-timers",
+      issue_tracker: "https://github.com/mattcleeds/mc-ha-timers/issues",
+    };
+    try {
+      const mRes = await fetch("../custom_components/mc_ha_timers/manifest.json");
+      if (mRes.ok) {
+        const m = await mRes.json();
+        manifestAbout = {
+          name: m.name || manifestAbout.name,
+          version: m.version || manifestAbout.version,
+          documentation: m.documentation || manifestAbout.documentation,
+          issue_tracker: m.issue_tracker || manifestAbout.issue_tracker,
+        };
+      }
+    } catch (_err) {
+      // ignore in preview
+    }
+
     function snapshot() {
       return JSON.parse(JSON.stringify({
         ...store,
         next_alarm: computeNextAlarm(),
         next_quick_timer: null,
+        about: manifestAbout,
       }));
     }
 

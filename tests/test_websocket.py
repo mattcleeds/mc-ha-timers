@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
+from custom_components.mc_ha_timers import _read_manifest
 from custom_components.mc_ha_timers.const import DOMAIN
 from custom_components.mc_ha_timers.engine import TimersEngine
 from custom_components.mc_ha_timers.storage import TimersStorage
@@ -55,7 +57,17 @@ async def _call_ws(handler: Any, hass: Any, conn: FakeWSConnection, msg: dict[st
 async def test_websocket_registration_and_crud(fake_hass) -> None:
     storage = TimersStorage(fake_hass)
     await storage.async_load()
-    engine = TimersEngine(fake_hass, storage)
+    manifest = _read_manifest()
+    engine = TimersEngine(
+        fake_hass,
+        storage,
+        about_info={
+            "name": manifest["name"],
+            "version": manifest["version"],
+            "documentation": manifest["documentation"],
+            "issue_tracker": manifest["issue_tracker"],
+        },
+    )
     await engine.async_start()
     fake_hass.data.setdefault(DOMAIN, {})["engine"] = engine
 
@@ -174,12 +186,14 @@ async def test_websocket_registration_and_crud(fake_hass) -> None:
     assert not any(e["entity_id"] == "notify.everywhere_announce" for e in discovered["notify_entities"])
     assert any(e["entity_id"] == "notify.kitchen_echo_announce" for e in discovered["notify_entities"])
 
-    # Fetch full state
+    # Fetch full state (includes version synced from manifest.json)
     full = await _call_ws(ws_get_state, fake_hass, conn, {"id": 10, "type": f"{DOMAIN}/get_state"})
     assert len(full["sections"]) == 1
     assert len(full["alarms"]) == 1
     assert full["alarms"][0]["time"] == "09:00"
     assert len(full["quick_timers"]) == 1
+    assert full["about"]["version"] == manifest["version"]
+    assert Path("custom_components/mc_ha_timers/manifest.json").exists()
 
     conn.subscriptions[1]()
     await engine.async_stop()
