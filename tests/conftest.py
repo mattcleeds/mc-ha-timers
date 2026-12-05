@@ -237,7 +237,7 @@ def _install_homeassistant_stubs() -> None:
     cv_mod.string = str
     cv_mod.boolean = bool
     cv_mod.config_entry_only_config_schema = lambda domain: lambda config: config
-    
+
     # homeassistant.helpers.selector
     sel_mod = sys.modules["homeassistant.helpers.selector"]
     for cls_name in [
