@@ -1,7 +1,7 @@
 {
   "domain": "mc_ha_timers",
   "name": "MC Timers & Alarms",
-  "categories": ["helper"],
+  "categories": ["alarm"],
   "codeowners": ["@mattcleeds"],
   "config_flow": true,
   "dependencies": ["http", "frontend", "panel_custom"],
