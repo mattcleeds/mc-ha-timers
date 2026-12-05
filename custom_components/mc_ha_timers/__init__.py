@@ -172,3 +172,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await engine.async_stop()
 
     domain_data = hass.data.get(DOMAIN)
+    if isinstance(domain_data, dict):
+        domain_data.pop("engine", None)
+
+    await async_unregister_services(hass)
+    return unload_ok
