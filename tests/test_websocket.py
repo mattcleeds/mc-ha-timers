@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from custom_components.mc_ha_timers import _read_manifest
@@ -14,6 +15,10 @@ from custom_components.mc_ha_timers.websocket_api import (
     ws_alarm_create,
     ws_alarm_toggle,
     ws_channel_create,
+    ws_channel_delete,
+    ws_channel_test,
+    ws_channel_toggle,
+    ws_channel_update,
     ws_discover_targets,
     ws_get_state,
     ws_section_create,
@@ -27,7 +32,8 @@ from custom_components.mc_ha_timers.websocket_api import (
 class FakeWSConnection:
     """Minimal WebSocket connection capturing sent results, errors, and events."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, is_admin: bool = True) -> None:
+        self.user = SimpleNamespace(is_admin=is_admin)
         self.results: dict[int, Any] = {}
         self.errors: dict[int, tuple[str, str]] = {}
         self.messages: list[dict[str, Any]] = []
@@ -52,6 +58,20 @@ async def _call_ws(handler: Any, hass: Any, conn: FakeWSConnection, msg: dict[st
     msg_id = msg["id"]
     assert msg_id not in conn.errors, f"Unexpected WS error: {conn.errors[msg_id]}"
     return conn.results[msg_id]
+
+
+async def _call_ws_expect_error(
+    handler: Any, hass: Any, conn: FakeWSConnection, msg: dict[str, Any]
+) -> tuple[str, str]:
+    schema = handler._ws_schema
+    validated = schema(msg)
+    res = handler(hass, conn, validated)
+    if hasattr(res, "__await__"):
+        await res
+    msg_id = msg["id"]
+    assert msg_id not in conn.results, f"Expected WS error, got result: {conn.results[msg_id]}"
+    assert msg_id in conn.errors
+    return conn.errors[msg_id]
 
 
 async def test_websocket_registration_and_crud(fake_hass) -> None:
@@ -196,4 +216,166 @@ async def test_websocket_registration_and_crud(fake_hass) -> None:
     assert Path("custom_components/mc_ha_timers/manifest.json").exists()
 
     conn.subscriptions[1]()
+    await engine.async_stop()
+
+
+async def test_channel_mutations_require_admin(fake_hass) -> None:
+    """Channel create, update, and delete require admin; non-admins can still use existing channels."""
+    for handler in (ws_channel_create, ws_channel_update, ws_channel_delete):
+        assert getattr(handler, "_ws_require_admin", False) is True
+        assert getattr(handler, "_ws_decorators", []) == [
+            "async_response",
+            "require_admin",
+            "websocket_command",
+        ]
+
+    storage = TimersStorage(fake_hass)
+    await storage.async_load()
+    engine = TimersEngine(fake_hass, storage)
+    await engine.async_start()
+    fake_hass.data.setdefault(DOMAIN, {})["engine"] = engine
+
+    admin_conn = FakeWSConnection(is_admin=True)
+    user_conn = FakeWSConnection(is_admin=False)
+
+    # Non-admin cannot create a custom_action channel
+    code, _ = await _call_ws_expect_error(
+        ws_channel_create,
+        fake_hass,
+        user_conn,
+        {
+            "id": 1,
+            "type": f"{DOMAIN}/channel/create",
+            "name": "Restart HA",
+            "channel_type": "custom_action",
+            "config": {"service": "homeassistant.restart", "data": {}},
+        },
+    )
+    assert code == "unauthorized"
+    assert storage.channels == {}
+
+    # Admin can create a channel
+    ch = await _call_ws(
+        ws_channel_create,
+        fake_hass,
+        admin_conn,
+        {
+            "id": 2,
+            "type": f"{DOMAIN}/channel/create",
+            "name": "Kitchen Speaker",
+            "channel_type": "notify_entity",
+            "config": {"entity_ids": ["notify.kitchen_echo_announce"]},
+        },
+    )
+    assert ch["id"] in storage.channels
+
+    # Non-admin cannot update or delete the admin's channel
+    code, _ = await _call_ws_expect_error(
+        ws_channel_update,
+        fake_hass,
+        user_conn,
+        {
+            "id": 3,
+            "type": f"{DOMAIN}/channel/update",
+            "channel_id": ch["id"],
+            "channel_type": "custom_action",
+            "config": {"service": "homeassistant.restart", "data": {}},
+        },
+    )
+    assert code == "unauthorized"
+    assert storage.channels[ch["id"]].type == "notify_entity"
+
+    code, _ = await _call_ws_expect_error(
+        ws_channel_delete,
+        fake_hass,
+        user_conn,
+        {
+            "id": 4,
+            "type": f"{DOMAIN}/channel/delete",
+            "channel_id": ch["id"],
+        },
+    )
+    assert code == "unauthorized"
+    assert ch["id"] in storage.channels
+
+    # Non-admin can still toggle/test existing channels and manage alarms/timers
+    toggled = await _call_ws(
+        ws_channel_toggle,
+        fake_hass,
+        user_conn,
+        {
+            "id": 5,
+            "type": f"{DOMAIN}/channel/toggle",
+            "channel_id": ch["id"],
+            "enabled": False,
+        },
+    )
+    assert toggled["enabled"] is False
+
+    tested = await _call_ws(
+        ws_channel_test,
+        fake_hass,
+        user_conn,
+        {"id": 6, "type": f"{DOMAIN}/channel/test", "channel_id": ch["id"]},
+    )
+    assert tested == {"ok": True}
+
+    sec = await _call_ws(
+        ws_section_create,
+        fake_hass,
+        user_conn,
+        {"id": 7, "type": f"{DOMAIN}/section/create", "name": "Daily"},
+    )
+    alm = await _call_ws(
+        ws_alarm_create,
+        fake_hass,
+        user_conn,
+        {
+            "id": 8,
+            "type": f"{DOMAIN}/alarm/create",
+            "section_id": sec["id"],
+            "name": "Wake Up",
+            "time": "07:00",
+            "channel_ids": [ch["id"]],
+        },
+    )
+    assert alm["channel_ids"] == [ch["id"]]
+
+    qt = await _call_ws(
+        ws_timer_start,
+        fake_hass,
+        user_conn,
+        {
+            "id": 9,
+            "type": f"{DOMAIN}/timer/start",
+            "duration_seconds": 120,
+            "label": "Tea",
+            "channel_ids": [ch["id"]],
+        },
+    )
+    assert qt["channel_ids"] == [ch["id"]]
+
+    # Admin can update and delete the channel
+    updated = await _call_ws(
+        ws_channel_update,
+        fake_hass,
+        admin_conn,
+        {
+            "id": 10,
+            "type": f"{DOMAIN}/channel/update",
+            "channel_id": ch["id"],
+            "name": "Kitchen Echo",
+        },
+    )
+    assert updated["name"] == "Kitchen Echo"
+
+    deleted = await _call_ws(
+        ws_channel_delete,
+        fake_hass,
+        admin_conn,
+        {"id": 11, "type": f"{DOMAIN}/channel/delete", "channel_id": ch["id"]},
+    )
+    assert deleted == {"ok": True}
+    assert ch["id"] not in storage.channels
+
     await engine.async_stop()

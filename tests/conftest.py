@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import sys
 import types
 from collections.abc import Callable
@@ -361,11 +362,35 @@ def _install_homeassistant_stubs() -> None:
 
         def _dec(func: Callable[..., Any]) -> Callable[..., Any]:
             func._ws_schema = compiled  # type: ignore[attr-defined]
+            func._ws_decorators = [  # type: ignore[attr-defined]
+                *getattr(func, "_ws_decorators", []),
+                "websocket_command",
+            ]
             return func
 
         return _dec
 
+    def require_admin(func: Callable[..., Any]) -> Callable[..., Any]:
+        @functools.wraps(func)
+        def _wrapper(hass: Any, connection: Any, msg: dict[str, Any]) -> Any:
+            user = getattr(connection, "user", None)
+            if user is None or not getattr(user, "is_admin", False):
+                connection.send_error(msg["id"], "unauthorized", "Unauthorized")
+                return None
+            return func(hass, connection, msg)
+
+        _wrapper._ws_require_admin = True  # type: ignore[attr-defined]
+        _wrapper._ws_decorators = [  # type: ignore[attr-defined]
+            *getattr(func, "_ws_decorators", []),
+            "require_admin",
+        ]
+        return _wrapper
+
     def async_response(func: Callable[..., Any]) -> Callable[..., Any]:
+        func._ws_decorators = [  # type: ignore[attr-defined]
+            *getattr(func, "_ws_decorators", []),
+            "async_response",
+        ]
         return func
 
     def async_register_command(hass: Any, command: Callable[..., Any]) -> None:
@@ -375,6 +400,7 @@ def _install_homeassistant_stubs() -> None:
         return {"id": msg_id, "type": "event", "event": event}
 
     ws_mod.websocket_command = websocket_command
+    ws_mod.require_admin = require_admin
     ws_mod.async_response = async_response
     ws_mod.async_register_command = async_register_command
     ws_mod.event_message = event_message
