@@ -57,7 +57,7 @@ All entities are grouped under a single **MC Timers** device:
 | `sensor.mc_timers_next_alarm` | Global next upcoming alarm/timer formatted as `Name (11:00 AM)` or `None`. Rich attributes include `alarm_id`, `section_name`, `next_trigger`, and `upcoming`. |
 | `sensor.mc_timers_active_alarms` | Total count of armed alarms + running quick timers + snoozed alarms. |
 | `sensor.mc_timers_next_quick_timer` | Earliest completing quick timer or `None`. |
-| `binary_sensor.mc_timers_ringing` | `on` while any alarm or timer is actively ringing (attributes list every ringing alarm). |
+| `binary_sensor.mc_timers_alarm_ringing` | `on` while any alarm or timer is actively ringing (attributes list every ringing alarm). |
 | `button.mc_timers_stop_alarm` | Press to stop all ringing alarms & clear mobile notifications (ideal for Wear OS / watch tiles and dashboards). |
 | `button.mc_timers_snooze_alarm` | Press to snooze all ringing alarms. |
 | `sensor.mc_timers_<section>_next_alarm` | Automatically created/removed for each section (e.g. `sensor.mc_timers_morning_routine_next_alarm`). |

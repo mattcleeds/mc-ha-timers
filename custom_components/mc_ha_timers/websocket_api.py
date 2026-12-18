@@ -634,6 +634,7 @@ async def ws_alarm_test(
         vol.Optional("icon", default="mdi:bell-ring"): str,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_channel_create(
     hass: HomeAssistant,
@@ -674,6 +675,7 @@ async def ws_channel_create(
         vol.Optional("icon"): str,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_channel_update(
     hass: HomeAssistant,
@@ -705,6 +707,7 @@ async def ws_channel_update(
         vol.Required("channel_id"): str,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_channel_delete(
     hass: HomeAssistant,

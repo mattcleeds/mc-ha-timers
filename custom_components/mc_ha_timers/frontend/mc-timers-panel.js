@@ -153,9 +153,15 @@ class MCTimersPanel extends HTMLElement {
     this._initialized = false;
   }
 
+  _isAdmin() {
+    return Boolean(this._hass?.user?.is_admin);
+  }
+
   set hass(hass) {
     const first = !this._hass;
+    const prevIsAdmin = Boolean(this._hass?.user?.is_admin);
     this._hass = hass;
+    const nextIsAdmin = Boolean(hass?.user?.is_admin);
     const menuBtn = this.shadowRoot?.querySelector("ha-menu-button");
     if (menuBtn) {
       menuBtn.hass = hass;
@@ -163,6 +169,8 @@ class MCTimersPanel extends HTMLElement {
     }
     if (first && this.isConnected) {
       this._connect();
+    } else if (prevIsAdmin !== nextIsAdmin && this._state) {
+      this._renderContent();
     }
   }
 
@@ -1319,11 +1327,13 @@ class MCTimersPanel extends HTMLElement {
 
         // Channels
         case "open-create-channel":
+          if (!this._isAdmin()) return;
           await this._refreshTargets();
           this._openChannelModal(null);
           break;
 
         case "open-edit-channel": {
+          if (!this._isAdmin()) return;
           await this._refreshTargets();
           const ch = this._state?.channels?.find((c) => c.id === el.dataset.channelId);
           if (ch) this._openChannelModal(ch);
@@ -1462,6 +1472,7 @@ class MCTimersPanel extends HTMLElement {
         }
 
         case "save-channel":
+          if (!this._isAdmin()) return;
           await this._submitChannelModal();
           break;
 
@@ -1478,6 +1489,7 @@ class MCTimersPanel extends HTMLElement {
           break;
 
         case "delete-channel":
+          if (!this._isAdmin()) return;
           await this._deleteChannelFromModal();
           break;
 
@@ -1734,6 +1746,7 @@ class MCTimersPanel extends HTMLElement {
   }
 
   _renderAlarmsTab(sections, alarms, channels, timeFmt) {
+    const isAdmin = this._isAdmin();
     const quickChannels = channels.filter((c) => c.show_quick_toggle);
     let html = `
       <div class="quick-bar">
@@ -1758,7 +1771,7 @@ class MCTimersPanel extends HTMLElement {
                   )
                   .join("")
               : `<button class="btn sm" data-action="switch-tab" data-tab="notifications">
-                   Configure notification alerts
+                   ${isAdmin ? "Configure notification alerts" : "View notification alerts"}
                  </button>`
           }
         </div>
@@ -1993,7 +2006,11 @@ class MCTimersPanel extends HTMLElement {
                   </div>
                 </div>
               `
-              : `<div class="help-text" style="margin-top:14px">No notification channels configured yet — configure them under the <b>Notifications</b> tab.</div>`
+              : `<div class="help-text" style="margin-top:14px">${
+                  this._isAdmin()
+                    ? "No notification channels configured yet — configure them under the <b>Notifications</b> tab."
+                    : "No notification channels configured yet — ask a Home Assistant administrator to set them up."
+                }</div>`
           }
 
           <button class="btn primary" style="width:100%;margin-top:18px;padding:11px 16px;font-size:15px"
@@ -2083,19 +2100,28 @@ class MCTimersPanel extends HTMLElement {
   }
 
   _renderNotificationsTab(channels) {
+    const isAdmin = this._isAdmin();
     return `
       <div class="card">
         <div class="card-pad" style="border-bottom:1px solid var(--divider-color,rgba(255,255,255,0.08))">
           <div class="card-title" style="margin:0">
             <span>Notification Channels (${channels.length})</span>
-            <button class="btn primary" data-action="open-create-channel">
-              <ha-icon icon="mdi:plus" style="--mdc-icon-size:18px"></ha-icon>
-              Add Channel
-            </button>
+            ${
+              isAdmin
+                ? `<button class="btn primary" data-action="open-create-channel">
+                     <ha-icon icon="mdi:plus" style="--mdc-icon-size:18px"></ha-icon>
+                     Add Channel
+                   </button>`
+                : ""
+            }
           </div>
           <p class="help-text" style="margin:6px 0 0">
-            Configure reusable speakers, announcements, repeating mobile alarms (with Stop &amp; Snooze), TTS, or any Home Assistant action.
-            Channels with <b>Quick Toggle</b> appear at the top of the Alarms tab and as native HA <code>switch</code> entities.
+            ${
+              isAdmin
+                ? `Configure reusable speakers, announcements, repeating mobile alarms (with Stop &amp; Snooze), TTS, or any Home Assistant action.
+            Channels with <b>Quick Toggle</b> appear at the top of the Alarms tab and as native HA <code>switch</code> entities.`
+                : `Notification channels configured by a Home Assistant administrator. You can toggle or test existing channels here, but only administrators can add, edit, or delete channels.`
+            }
           </p>
         </div>
         ${
@@ -2103,7 +2129,11 @@ class MCTimersPanel extends HTMLElement {
             ? `<div class="empty-state">
                  <ha-icon icon="mdi:bell-plus-outline" style="--mdc-icon-size:44px;opacity:0.5"></ha-icon>
                  <h3>No notification channels configured</h3>
-                 <p>Add your speakers, phones, or custom actions to start receiving alarm alerts.</p>
+                 <p>${
+                   isAdmin
+                     ? "Add your speakers, phones, or custom actions to start receiving alarm alerts."
+                     : "Ask a Home Assistant administrator to configure notification channels."
+                 }</p>
                </div>`
             : channels
                 .map((ch) => {
@@ -2152,9 +2182,13 @@ class MCTimersPanel extends HTMLElement {
                       <ha-icon icon="mdi:bell-ring-outline" style="--mdc-icon-size:15px"></ha-icon>
                       Test
                     </button>
-                    <button class="icon-btn" title="Edit channel" data-action="open-edit-channel" data-channel-id="${escapeHtml(ch.id)}">
-                      <ha-icon icon="mdi:pencil-outline" style="--mdc-icon-size:20px"></ha-icon>
-                    </button>
+                    ${
+                      isAdmin
+                        ? `<button class="icon-btn" title="Edit channel" data-action="open-edit-channel" data-channel-id="${escapeHtml(ch.id)}">
+                             <ha-icon icon="mdi:pencil-outline" style="--mdc-icon-size:20px"></ha-icon>
+                           </button>`
+                        : ""
+                    }
                     <label class="switch">
                       <input type="checkbox" ${ch.enabled ? "checked" : ""}
                              data-change="toggle-channel" data-channel-id="${escapeHtml(ch.id)}">

@@ -96,6 +96,7 @@
     <strong>Preview Controls:</strong>
     <button id="btn-theme">Light / Dark</button>
     <button id="btn-viewport">Mobile / Desktop</button>
+    <button id="btn-admin">Role: Admin</button>
     <button id="btn-ring" class="accent">Simulate Ringing</button>
     <button id="btn-empty">Reset Empty</button>
     <button id="btn-seed">Load Sample Data</button>
@@ -367,7 +368,7 @@
     }
 
     const mockHass = {
-      user: { name: "Admin" },
+      user: { name: "Admin", is_admin: true },
       connection: {
         async subscribeMessage(cb, msg) {
           if (msg.type === `${DOMAIN}/subscribe`) {
@@ -500,18 +501,21 @@
               return { ok: true };
             }
             case "channel/create": {
+              if (!mockHass.user.is_admin) throw new Error("Unauthorized");
               const ch = { id: uid("ch"), name: msg.name, type: msg.channel_type, config: msg.config || {}, enabled: msg.enabled !== false, is_default: msg.is_default !== false, show_quick_toggle: Boolean(msg.show_quick_toggle), icon: msg.icon || "mdi:bell-ring" };
               store.channels.push(ch);
               broadcast();
               return ch;
             }
             case "channel/update": {
+              if (!mockHass.user.is_admin) throw new Error("Unauthorized");
               const ch = store.channels.find((c) => c.id === msg.channel_id);
               Object.assign(ch, { name: msg.name, type: msg.channel_type || ch.type, config: msg.config || ch.config, enabled: msg.enabled, is_default: msg.is_default, show_quick_toggle: msg.show_quick_toggle, icon: msg.icon });
               broadcast();
               return ch;
             }
             case "channel/delete": {
+              if (!mockHass.user.is_admin) throw new Error("Unauthorized");
               store.channels = store.channels.filter((c) => c.id !== msg.channel_id);
               broadcast();
               return { ok: true };
@@ -644,6 +648,13 @@
       const frame = document.getElementById("frame");
       const isMobile = frame.classList.toggle("mobile");
       panel.narrow = isMobile;
+    });
+    const adminBtn = document.getElementById("btn-admin");
+    adminBtn.addEventListener("click", () => {
+      const nextAdmin = !mockHass.user.is_admin;
+      mockHass.user = { name: nextAdmin ? "Admin" : "Member", is_admin: nextAdmin };
+      adminBtn.textContent = nextAdmin ? "Role: Admin" : "Role: Non-Admin";
+      panel.hass = { ...mockHass };
     });
     document.getElementById("btn-ring").addEventListener("click", () => {
       triggerRinging("Leave House", "Morning Routine", store.settings.default_snooze_minutes);
