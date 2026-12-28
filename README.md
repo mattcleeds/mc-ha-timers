@@ -25,9 +25,9 @@ A full-featured Home Assistant (2026.x) Custom Integration with a native **sideb
 
 ## Installation
 
-### Option 1: Home Assistant Marketplace (Custom Repository)
+### Option 1: Home Assistant Marketplace (Recommended)
 
-1. In Home Assistant, open **Settings → Marketplace**, add `https://github.com/mattcleeds/mc-ha-timers` as a custom **Integration** repository, and install **MC Timers & Alarms**.
+1. In Home Assistant, open **Settings → Marketplace** (or **HACS**), search for **MC Timers & Alarms**, and install it.
 2. Restart Home Assistant.
 3. Go to **Settings → Devices & Services → + Add Integration** and search for **MC Timers & Alarms**.
 4. Choose your preferred sidebar title, icon, default snooze duration, and 12h/24h time format.
